@@ -63,9 +63,9 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 
 #chart{overflow:auto;height:max(440px,calc(100dvh - 250px));border-bottom:1px solid var(--line);position:relative}
 #in{position:relative}
-.hd{position:sticky;top:0;z-index:5;display:flex;background:var(--bg);border-bottom:1px solid var(--line)}
+.hd{position:sticky;top:0;z-index:20;display:flex;background:var(--bg);border-bottom:1px solid var(--line)}
 .hl,.cl{display:grid;grid-template-columns:minmax(0,1fr) 120px 50px 74px 74px 56px;align-items:center;gap:6px;width:var(--lw);flex:none;position:sticky;left:0;background:var(--bg);border-right:1px solid var(--line);padding:0 8px 0 12px}
-.hl{z-index:6;font-size:12px;color:var(--mut);font-weight:600;align-items:end;padding-bottom:6px}
+.hl{z-index:21;font-size:12px;color:var(--mut);font-weight:600;align-items:end;padding-bottom:6px}
 .hl span:nth-child(3),.cl .h{text-align:right}
 .ht{position:relative;flex:none}
 .hr{position:relative;height:24px;border-top:1px solid var(--line);font-size:12px}
@@ -104,7 +104,7 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 .row{display:flex;height:var(--row);border-bottom:1px solid light-dark(#eef1f8,#161d33)}
 .row:hover .cl,.row.sel .cl{background:var(--zone)}
 .row:hover{background:light-dark(#f7f9ff80,#131a3060)}
-.cl{z-index:3;height:100%;cursor:pointer;font-size:14px}
+.cl{z-index:10;height:calc(100% + 1px);align-self:flex-start;border-bottom:1px solid light-dark(#eef1f8,#161d33);cursor:pointer;font-size:14px}
 .cl>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cl .res,.cl .d{color:var(--mut);font-size:13px}
 .ti{display:flex;align-items:center;gap:4px;padding-left:calc(var(--d)*18px)}
