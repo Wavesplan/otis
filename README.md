@@ -2,6 +2,8 @@
 
 A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or use the GitHub Pages link of this repository.
 
+![Desktop view](desktop.png)
+
 - Tasks and subtasks with title, estimated resources, hours, start and end dates
 - Zoom by year, week or day; add years up to 2030
 - Drag bars to reschedule, dependencies with arrows, milestones, progress
