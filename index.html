@@ -399,7 +399,7 @@ const shift=(t,n)=>{const k=kids(t.id);if(k.length)k.forEach(c=>shift(c,n));else
 const conflict=t=>t.deps.some(d=>{const p=byId(d);return p&&span(t).s<=span(p).e});
 const ensureYears=()=>{let m=S.years[S.years.length-1];for(const t of S.tasks){const y=+span(t).e.slice(0,4);if(y>m)m=y}while(S.years[S.years.length-1]<Math.min(m,MAXY))S.years.push(S.years[S.years.length-1]+1)};
 const resolve=()=>{for(let i=0;i<60;i++){let ch=false;for(const t of S.tasks){if(!t.deps.length)continue;const sp=span(t);let me='0000';for(const d of t.deps){const p=byId(d);if(p){const e=span(p).e;if(e>me)me=e}}if(me!=='0000'&&sp.s<=me){const n=diff(sp.s,me)+1;if(span(t).e>=MAXY+'-12-31'||add(sp.e,n)>MAXY+'-12-31'){toast('Some dependent tasks could not move past 2030');return}shift(t,n);ch=true}}if(!ch)return}};
-const defTeams=()=>[{id:'ele',dept:'ENG',name:'Electrical',code:'ELE',color:'#d9480f'},{id:'mec',dept:'ENG',name:'Mechanical',code:'MEC',color:'#1971c2'},{id:'hid',dept:'ENG',name:'HID',code:'HID',color:'#7048e8'},{id:'mfg',dept:'MFG',name:'Factory',code:'MFG',color:'#0c8599'}];
+const defTeams=()=>[{id:'ele',dept:'ENG',name:'Electrical',code:'ELE',color:'#d9480f'},{id:'mec',dept:'ENG',name:'Mechanical',code:'MEC',color:'#1971c2'},{id:'hid',dept:'ENG',name:'HID',code:'HID',color:'#7048e8'},{id:'mfg',dept:'MFG',name:'Factory',code:'MFG',color:'#0c8599'},{id:'sat',dept:'SAT',name:'Satellite Team',code:'SAT',color:'#c2255c'}];
 const teamOf=id=>(S.teams||[]).find(x=>x.id===id);
 const teamNames=t=>(t.teams||[]).map(teamOf).filter(Boolean).map(x=>x.dept+' '+x.name).join(', ');
 const tags=t=>{const own=new Set(t.teams||[]),L=[];for(const d of [...new Set(S.teams.map(x=>x.dept))]){const T=S.teams.filter(x=>x.dept===d),m=T.filter(x=>own.has(x.id));if(T.length>1&&m.length===T.length)L.push({code:d,color:'var(--ink)',t:'All '+d});else m.forEach(x=>L.push({code:x.code,color:x.color,t:x.dept+' · '+x.name}))}
@@ -437,7 +437,8 @@ function rows(){
 }
 function render(){
   if(!Array.isArray(S.holidays))S.holidays=[];
-  if(!Array.isArray(S.teams))S.teams=defTeams();
+  if(!Array.isArray(S.teams)){S.teams=defTeams();S.satAdded=true}
+  if(!S.satAdded){if(!S.teams.some(x=>x.id==='sat'))S.teams.push(defTeams().find(x=>x.id==='sat'));S.satAdded=true}
   teamFilter();
   ensureYears();
   const dw=S.zoom==='year'?fitDw():ZOOM[S.zoom],Y0=S.years[0],Y1=S.years[S.years.length-1],T0=Date.UTC(Y0,0,1),N=(Date.UTC(Y1+1,0,1)-T0)/DAY,tw=Math.round(N*dw);
