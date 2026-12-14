@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gantt planner</title>
-<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, mark holidays, set effective time per task, keep several separate plans, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
+<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays, set effective time per task, keep several separate plans, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -168,6 +168,9 @@ dialog h2{font-size:24px;margin-bottom:14px}
 .chips button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:0 12px;min-height:36px;font-size:14px}
 .chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .eff .chk{color:var(--ink);font-size:14px;font-weight:400}
+.em{display:grid;gap:6px}
+.ems{position:absolute;top:11px;width:18px;height:18px;transform:rotate(45deg);background:var(--c);border:2px solid var(--bg);border-radius:2px;z-index:3;pointer-events:none}
+.bl .mk{color:var(--ink);font-weight:600}
 .err{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
 .fa{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
 .note{background:var(--zone);border-radius:6px;padding:8px 10px;font-size:13px;color:var(--mut)}
@@ -234,6 +237,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
         <li>Parent tasks take their dates, hours and progress from their subtasks.</li>
         <li>Dependencies draw arrows; a red arrow means a task starts before the one it waits for ends.</li>
         <li>Hours = working days × 8 h × effective time %. Set the % per task in its form, or for many tasks at once with <b>Effective time</b>; hours then update when dates or holidays change.</li>
+        <li>Milestones: tick <b>Milestone</b> for a single date, or <b>Milestone at the end of this task</b> to pin a diamond to a task's end date that moves with it.</li>
         <li>Holidays are shaded red and are left out of working days and the suggested hours. In Day view, click a day in the header to mark or unmark it.</li>
         <li>Shortcuts: <kbd>N</kbd> new task, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo.</li>
       </ul>
@@ -258,6 +262,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <label class="full">Depends on (finishes before this starts)<div class="deps" id="f-deps"></div></label>
       <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Colour</div><div class="sw" id="f-color"></div></div>
       <label class="chk full" style="color:var(--ink);font-size:14px"><input type="checkbox" id="f-ms"> Milestone (a single date, drawn as a diamond)</label>
+      <div class="full em" id="f-emw"><label class="chk" style="color:var(--ink);font-size:14px"><input type="checkbox" id="f-em"> Milestone at the end of this task (moves with it)</label><input id="f-emn" maxlength="60" placeholder="Milestone name, e.g. Draft delivered" autocomplete="off" aria-label="End milestone name" hidden></div>
       <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
     </div>
     <div class="err" id="f-err" role="alert"></div>
@@ -416,7 +421,7 @@ function render(){
     const l=X(sp.s),wd=Math.max(dw,(diff(sp.s,sp.e)+1)*dw);
     let bar;
     if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
-    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+6}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small></span>`;
+    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
     return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span></span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
@@ -438,7 +443,7 @@ function stats(){
   let s='9999',e='0000';for(const t of roots){const x=span(t);if(x.s<s)s=x.s;if(x.e>e)e=x.e}
   const lv=S.tasks.filter(t=>!kids(t.id).length),lh=lv.reduce((a,t)=>a+(+t.hours||0),0);
   const done=lh?lv.reduce((a,t)=>a+(+t.hours||0)*t.progress,0)/lh:(lv.length?lv.reduce((a,t)=>a+t.progress,0)/lv.length:0);
-  const bad=S.tasks.filter(conflict).length,ms=S.tasks.filter(t=>t.ms).length;
+  const bad=S.tasks.filter(conflict).length,ms=S.tasks.filter(t=>t.ms||t.endMs).length;
   const it=[[S.tasks.length,'tasks'+(ms?` · ${ms} milestone${ms>1?'s':''}`:'')],[fmtH(tot)+' h','estimated'],[roots.length?`${short(s)} – ${short(e)}`:'–',roots.length?`${diff(s,e)+1} days`:'no dates yet'],[Math.round(done)+'%','complete'],[bad,'date conflicts',bad?'bad':'']];
   $('#stats').innerHTML=it.map(([b,l,c])=>`<div class="${c||''}"><b>${esc(b)}</b><span>${esc(l)}</span></div>`).join('');
 }
@@ -458,7 +463,7 @@ function openForm(t,parent=null){
   $('#f-title').value=t?t.title:'';$('#f-res').value=t?t.res:'';$('#f-hours').value=t?t.hours:'';
   $('#f-start').value=t?span(t).s:st;$('#f-end').value=t?span(t).e:add(st,13);
   $('#f-prog').value=t?t.progress:0;$('#f-pv').textContent=$('#f-prog').value+'%';
-  $('#f-ms').checked=!!(t&&t.ms);$('#f-notes').value=t?t.notes||'':'';
+  $('#f-ms').checked=!!(t&&t.ms);$('#f-em').checked=!!(t&&t.endMs);$('#f-emn').value=t&&t.endMs||'';$('#f-emn').hidden=!$('#f-em').checked;$('#f-emw').hidden=$('#f-ms').checked;$('#f-notes').value=t?t.notes||'':'';
   $('#f-eff').value=t?(t.effort||100):(S.defEff||100);$('#f-auto').checked=t?!!t.autoH:true;
   ['#f-hours','#f-start','#f-end','#f-prog','#f-ms','#f-eff','#f-auto'].forEach(s=>$(s).disabled=!!k);
   $('#f-roll').hidden=!k;
@@ -488,7 +493,7 @@ function hint(){
   $('#f-hint').innerHTML=`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} × ${HPD} h × ${eff}% = <b>${fmtH(h)} h</b>${auto?'':` <button type="button" id="useH">Use ${fmtH(h)} h</button>`}`;
   $('#f-hours').readOnly=auto;if(auto)$('#f-hours').value=h;
 }
-$('#frm').addEventListener('input',e=>{if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
+$('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
 $('#frm').addEventListener('click',e=>{if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
 $('#f-cancel').onclick=()=>$('#dlg').close();
@@ -508,7 +513,7 @@ $('#frm').addEventListener('submit',e=>{
   }
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
-  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),color:(document.querySelector('[name=col]:checked')||{}).value||COLORS[0],notes:$('#f-notes').value});
+  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),color:(document.querySelector('[name=col]:checked')||{}).value||COLORS[0],notes:$('#f-notes').value,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
   if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
@@ -557,7 +562,7 @@ chart.addEventListener('pointermove',e=>{
   if(mode==='m'){b.style.left=l+n*dw+'px';s=add(s,n);en=add(en,n)}
   if(mode==='r'){b.style.width=w+n*dw+'px';en=add(en,n)}
   if(mode==='l'){b.style.left=l+n*dw+'px';b.style.width=w-n*dw+'px';s=add(s,n)}
-  if(drag.lbl)drag.lbl.style.opacity=0;
+  if(drag.lbl){drag.lbl.style.opacity=0;const m=drag.lbl.nextElementSibling;if(m&&m.classList.contains('ems'))m.style.opacity=0}
   tip.style.display='block';tip.textContent=drag.t.ms&&!kids(drag.t.id).length?nice(s):`${nice(s)} – ${nice(en)} · ${diff(s,en)+1} days`;
   tip.style.left=Math.min(e.clientX+14,innerWidth-260)+'px';tip.style.top=e.clientY+18+'px';
 });
@@ -656,8 +661,8 @@ $('#p-list').addEventListener('click',e=>{const o=e.target.closest('[data-open]'
 /* ---------- export / import ---------- */
 function csv(){
   const w=wbsMap(),q=v=>`"${String(v).replace(/"/g,'""')}"`;
-  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Milestone','Notes']];
-  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),t.ms?'yes':'',t.notes||'']);walk(t.id)});walk(null);
+  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Milestone','End milestone','Notes']];
+  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),t.ms?'yes':'',t.endMs?t.endMs+' ('+sp.e+')':'',t.notes||'']);walk(t.id)});walk(null);
   return R.map(r=>r.map(q).join(',')).join('\r\n');
 }
 const copy=async(txt,what)=>{$('#exp').open=false;try{await navigator.clipboard.writeText(txt);toast(what+' copied to the clipboard')}catch(e){toast('Copying was blocked by the browser')}};
@@ -673,7 +678,7 @@ $('#imp').onchange=async e=>{
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
     writeNow();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
     const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
     S.id=newId();hist=[];fut=[];changed();toast(`Imported “${S.name}” as a new plan`)}
