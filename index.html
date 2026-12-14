@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gantt planner</title>
-<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays, set effective time per task, keep several separate plans, assign tasks to teams such as ENG electrical, mechanical, HID and MFG factory, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
+<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays and vacation ranges, set effective time per task, keep several separate plans, assign tasks to teams such as ENG electrical, mechanical, HID and MFG factory, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -84,12 +84,12 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 .hr i.dd{cursor:pointer}
 .hr b.hm{position:absolute;bottom:2px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--bad);cursor:help}
 .hl2{display:grid;gap:4px;max-height:260px;overflow:auto;margin:12px 0;border:1px solid var(--line);border-radius:6px;padding:4px 8px}
-.hl2 .r{display:grid;grid-template-columns:120px minmax(0,1fr) 36px;gap:8px;align-items:center;min-height:38px;font-size:14px;border-bottom:1px solid var(--line)}
+.hl2 .r{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 36px;gap:8px;align-items:center;min-height:38px;font-size:14px;border-bottom:1px solid var(--line)}
 .hl2 .r:last-child{border-bottom:0}
 .hl2 .r span:first-child{color:var(--mut)}
 .hl2 button{border:0;background:none;color:var(--mut);font-size:18px;height:34px;border-radius:4px}
 .hl2 button:hover{color:var(--bad);background:var(--zone)}
-.fg.hadd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:end}
+.fg.hadd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:end}
 @media(max-width:640px){.fg.hadd{grid-template-columns:minmax(0,1fr)}}
 .bg .td{position:absolute;top:0;bottom:0;border-left:2px dashed var(--bad)}
 #deps{overflow:visible;z-index:1}
@@ -265,7 +265,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
         <li>Hours = working days × 8 h × effective time %. Set the % per task in its form, or for many tasks at once with <b>Effective time</b>; hours then update when dates or holidays change.</li>
         <li>Teams: assign each task to one or several teams in its form; filter the chart by team or department with the menu next to the search box. Edit the list with <b>Teams</b>.</li>
         <li>Milestones: tick <b>Milestone</b> for a single date, or <b>Milestone at the end of this task</b> to pin a diamond to a task's end date that moves with it.</li>
-        <li>Holidays are shaded red and are left out of working days and the suggested hours. In Day view, click a day in the header to mark or unmark it.</li>
+        <li>Holidays and vacations (a single day or a From–To range) are shaded red and are left out of working days and the suggested hours. In Day view, click a day in the header to mark or unmark it.</li>
         <li>Shortcuts: <kbd>N</kbd> new task, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo.</li>
       </ul>
     </div>
@@ -321,8 +321,8 @@ dialog h2{font-size:24px;margin-bottom:14px}
 <div class="err" id="e-err" role="alert"></div>
 <div class="fa"><button type="button" class="btn" id="e-cancel">Cancel</button><button type="submit" class="btn pri">Recalculate hours</button></div></form></dialog>
 <dialog id="hdlg"><div class="cf"><h2>Holidays</h2>
-<p class="sub" style="color:var(--mut);margin:0 0 12px;font-size:14px">Days nobody works. They are shaded on the chart and left out of working days and suggested hours.</p>
-<form id="hfrm" class="fg hadd" novalidate><label>Date<input type="date" id="h-d" min="2027-01-01" max="2030-12-31"></label><label>Name (optional)<input id="h-n" maxlength="60" placeholder="e.g. Company day off" autocomplete="off"></label><button class="btn pri" type="submit">Add</button></form>
+<p class="sub" style="color:var(--mut);margin:0 0 12px;font-size:14px">Holidays and vacations: add a single day, or fill in To as well for a range. They are shaded on the chart and left out of working days and hours.</p>
+<form id="hfrm" class="fg hadd" novalidate><label>From<input type="date" id="h-d" min="2027-01-01" max="2030-12-31"></label><label>To (for a range)<input type="date" id="h-to" min="2027-01-01" max="2030-12-31"></label><label>Name (optional)<input id="h-n" maxlength="60" placeholder="e.g. Summer holidays" autocomplete="off"></label><button class="btn pri" type="submit">Add</button></form>
 <div class="err" id="h-err" role="alert"></div>
 <div class="hint"><button type="button" id="h-es">Add Spain national holidays 2027–2030</button><span>Regional and local holidays are not included.</span></div>
 <div class="hl2" id="h-list"></div>
@@ -350,6 +350,7 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 let S,PL;
 const holSet=()=>new Set((S.holidays||[]).map(h=>h.d));
 const workdays=(s,e)=>{const H=holSet();let n=0;for(let t=P(s),E=P(e);t<=E;t+=DAY){const d=new Date(t).getUTCDay();if(d&&d<6&&!H.has(F(t)))n++}return n};
+const workdaysRaw=(s,e)=>{let n=0;for(let t=P(s),E=P(e);t<=E;t+=DAY){const d=new Date(t).getUTCDay();if(d&&d<6)n++}return n};
 const holIn=(s,e)=>(S.holidays||[]).filter(h=>h.d>=s&&h.d<=e&&new Date(P(h.d)).getUTCDay()%6).length;
 const isoW=t=>{const d=new Date(t),wd=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-wd+3);const j=new Date(Date.UTC(d.getUTCFullYear(),0,4));return 1+Math.round(((d-j)/DAY-3+(j.getUTCDay()+6)%7)/7)};
 const todayStr=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
@@ -669,17 +670,24 @@ $('#efrm').addEventListener('submit',e=>{e.preventDefault();const eff=Math.round
 const ES=y=>{const gf={2027:'03-26',2028:'04-14',2029:'03-30',2030:'04-19'}[y];return[['01-01',"New Year's Day"],['01-06','Epiphany'],[gf,'Good Friday'],['05-01','Labour Day'],['08-15','Assumption'],['10-12','National Day of Spain'],['11-01',"All Saints' Day"],['12-06','Constitution Day'],['12-08','Immaculate Conception'],['12-25','Christmas Day']].map(([d,n])=>({d:y+'-'+d,name:n}))};
 const sortHol=()=>S.holidays.sort((a,b)=>a.d<b.d?-1:1);
 function toggleHol(d){snap();const i=S.holidays.findIndex(h=>h.d===d);if(i>=0){S.holidays.splice(i,1);toast(`${nice(d)} is a working day again`)}else{S.holidays.push({d,name:''});sortHol();toast(`${nice(d)} marked as holiday`)}changed()}
+const holGroups=()=>{const G=[];for(const h of S.holidays){const g=G[G.length-1];if(g&&g.name===(h.name||'')&&diff(g.to,h.d)===1){g.to=h.d;g.n++}else G.push({from:h.d,to:h.d,name:h.name||'',n:1})}return G};
+const wdName=d=>new Date(P(d)).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short'});
 function holList(){
-  $('#h-list').innerHTML=S.holidays.length?S.holidays.map(h=>`<div class="r"><span>${esc(short(h.d))} · ${new Date(P(h.d)).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short'})}</span><span>${esc(h.name)||'Holiday'}</span><button type="button" data-hd="${h.d}" aria-label="Remove holiday ${esc(nice(h.d))}">×</button></div>`).join(''):'<div class="r" style="grid-template-columns:1fr"><span>No holidays yet.</span></div>';
-  $('#holBtn').textContent=S.holidays.length?`Holidays (${S.holidays.length})`:'Holidays';
+  const G=holGroups();
+  $('#h-list').innerHTML=G.length?G.map(g=>{const w=g.n>1?workdaysRaw(g.from,g.to):0;return`<div class="r"><span>${g.n>1?`${esc(short(g.from))} – ${esc(short(g.to))} · ${g.n} days, ${w} working`:`${esc(short(g.from))} · ${wdName(g.from)}`}</span><span>${esc(g.name)||'Holiday'}</span><button type="button" data-hf="${g.from}" data-ht="${g.to}" data-hn="${esc(g.name)}" aria-label="Remove ${esc(g.name||'holiday')} ${esc(nice(g.from))}${g.n>1?' to '+esc(nice(g.to)):''}">×</button></div>`}).join(''):'<div class="r" style="grid-template-columns:1fr"><span>No holidays yet.</span></div>';
+  $('#holBtn').textContent=G.length?`Holidays (${G.length})`:'Holidays';
 }
 $('#holBtn').onclick=()=>{holList();$('#h-err').textContent='';$('#h-d').value=$('#h-d').value||S.years[0]+'-01-01';$('#hdlg').showModal()};
 $('#h-close').onclick=()=>$('#hdlg').close();
-$('#hfrm').addEventListener('submit',e=>{e.preventDefault();const d=$('#h-d').value,n=$('#h-n').value.trim();
-  if(!d||d<MINY+'-01-01'||d>MAXY+'-12-31')return $('#h-err').textContent=`Choose a date between ${MINY} and ${MAXY}.`;
-  snap();const ex=S.holidays.find(h=>h.d===d);if(ex)ex.name=n||ex.name;else S.holidays.push({d,name:n});sortHol();
-  $('#h-err').textContent='';$('#h-n').value='';$('#h-d').value=add(d,1);changed();holList()});
-$('#h-list').addEventListener('click',e=>{const b=e.target.closest('[data-hd]');if(!b)return;snap();S.holidays=S.holidays.filter(h=>h.d!==b.dataset.hd);changed();holList()});
+$('#h-d').addEventListener('change',()=>{const d=$('#h-d').value;$('#h-to').min=d||MINY+'-01-01';if($('#h-to').value&&$('#h-to').value<d)$('#h-to').value=''});
+$('#hfrm').addEventListener('submit',e=>{e.preventDefault();const d=$('#h-d').value,to=$('#h-to').value||d,n=$('#h-n').value.trim(),err=m=>$('#h-err').textContent=m;
+  if(!d||d<MINY+'-01-01'||to>MAXY+'-12-31')return err(`Choose dates between ${MINY} and ${MAXY}.`);
+  if(to<d)return err('The end of the range is before its start.');
+  if(diff(d,to)>365)return err('A range can be one year at most.');
+  snap();const by={};S.holidays.forEach(h=>by[h.d]=h);for(let x=d;x<=to;x=add(x,1)){if(by[x]){if(n&&!by[x].name)by[x].name=n}else S.holidays.push({d:x,name:n})}sortHol();
+  $('#h-err').textContent='';$('#h-n').value='';$('#h-to').value='';$('#h-d').value=add(to,1);changed();holList();
+  toast(d===to?`${nice(d)} added`:`${nice(d)} – ${nice(to)} added (${workdaysRaw(d,to)} working days)`)});
+$('#h-list').addEventListener('click',e=>{const b=e.target.closest('[data-hf]');if(!b)return;const f=b.dataset.hf,t=b.dataset.ht,n=b.dataset.hn;snap();S.holidays=S.holidays.filter(h=>!(h.d>=f&&h.d<=t&&(h.name||'')===n));changed();holList()});
 $('#h-es').onclick=()=>{snap();const have=new Set(S.holidays.map(h=>h.d));let n=0;for(let y=MINY;y<=MAXY;y++)for(const h of ES(y))if(!have.has(h.d)){S.holidays.push(h);n++}sortHol();changed();holList();toast(n?`Added ${n} holidays`:'They are already in the list')};
 $('#h-clear').onclick=async()=>{if(!S.holidays.length)return;$('#hdlg').close();if(await ask('Remove all holidays?',`All ${S.holidays.length} holidays will be removed. You can undo this.`,'Remove all')){snap();S.holidays=[];changed()}};
 
