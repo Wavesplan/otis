@@ -113,6 +113,14 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 .row.par .ti .n{font-weight:600}
 .tg{border:0;background:none;width:22px;height:28px;flex:none;color:var(--mut);padding:0;font-size:12px}
 .tg.no{visibility:hidden}
+.grip{flex:none;width:14px;height:28px;display:grid;place-items:center;color:var(--mut);cursor:grab;touch-action:none;opacity:0;font-size:13px;letter-spacing:-2px;user-select:none}
+.row:hover .grip,.row.sel .grip{opacity:.8}
+.grip:hover{color:var(--acc);opacity:1}
+.row.mv{opacity:.45}
+.row.dropB>*{box-shadow:inset 0 3px 0 var(--acc)}
+.row.dropA>*{box-shadow:inset 0 -3px 0 var(--acc)}
+body.moving,body.moving *{cursor:grabbing!important}
+.mvb{display:flex;gap:6px}
 .acts{display:flex;justify-content:flex-end;gap:2px;opacity:.35}
 .row:hover .acts,.row.sel .acts,.acts:focus-within{opacity:1}
 .acts button{border:0;background:none;width:28px;height:30px;border-radius:4px;font-size:17px;line-height:1;color:var(--mut)}
@@ -306,6 +314,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <ul class="tips">
         <li>Click a row or a bar to edit it; <b>+</b> on a row adds a subtask.</li>
         <li>Drag a bar to move it, drag its edges to change start or end.</li>
+        <li>Reorder tasks: drag the <b>⋮⋮</b> handle left of a task up or down (it moves with its subtasks), or select a task and press Alt + ↑ / ↓.</li>
         <li>Parent tasks take their dates, hours and progress from their subtasks.</li>
         <li>Dependencies draw arrows; a red arrow means a task starts before the one it waits for ends.</li>
         <li>Hours = working days × 8 h × effective time %. Set the % per task in its form, or for many tasks at once with <b>Effective time</b>; hours then update when dates or holidays change.</li>
@@ -342,7 +351,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
     </div>
     <div class="err" id="f-err" role="alert"></div>
     <div class="fa">
-      <button type="button" class="btn" id="f-del" hidden style="margin-right:auto;color:var(--bad)">Delete</button>
+      <button type="button" class="btn" id="f-del" hidden style="color:var(--bad)">Delete</button><span class="mvb" id="f-mv" hidden style="margin-right:auto"><button type="button" class="btn" id="f-up" title="Move up">↑ Up</button><button type="button" class="btn" id="f-dn" title="Move down">↓ Down</button></span>
       <button type="button" class="btn" id="f-cancel">Cancel</button>
       <button type="submit" class="btn pri" id="f-ok">Save task</button>
     </div>
@@ -474,6 +483,8 @@ const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut
 const HPD=8,EFFS=[10,20,30,40,50,75,100];
 const calcH=(s,e,eff)=>Math.round(workdays(s,e)*HPD*eff/100*10)/10;
 const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=calcH(t.start,t.end,t.effort||100)};
+const moveTask=(id,tid,after)=>{const t=byId(id),o=byId(tid);if(!t||!o||t===o||t.parent!==o.parent)return false;snap();S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.splice(S.tasks.indexOf(o)+(after?1:0),0,t);return true};
+const nudge=(id,dir)=>{const t=byId(id);if(!t)return;const sb=kids(t.parent),i=sb.indexOf(t),o=sb[i+dir];if(o&&moveTask(id,o.id,dir>0)){sel=id;changed()}};
 const changed=()=>{S.sample=false;S.at=Date.now();recalc();render();save()};
 const writeNow=()=>{clearTimeout(saveT);saveT=null;const j=JSON.stringify(S);lsSet('gantt.p.'+S.id,j);
   let e=PL.list.find(x=>x.id===S.id);if(!e){e={id:S.id};PL.list.push(e)}e.name=S.name;e.at=S.at||0;PL.cur=S.id;lsSet('gantt.idx',JSON.stringify(PL));
@@ -533,7 +544,7 @@ function render(){
     let bar;
     if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
     else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${lt?'&#10;Ends after '+esc(lt.name)+' ('+esc(nice(lt.d))+')':''}${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
-    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
+    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><span class="grip" title="Drag to move up or down (or Alt + ↑ / ↓)" aria-hidden="true">⋮⋮</span><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
   $('#in').innerHTML=head+`<div class="bd" id="bd" style="min-height:${H}px"><div class="bg" style="width:${tw}px;height:${H}px;${wkbg}">${lines}</div><svg id="deps" width="${tw}" height="${H}"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7b8399" stroke="none"/></marker><marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#d4342c" stroke="none"/></marker></defs>${paths}</svg>${body}${empty}</div>`;
@@ -592,7 +603,7 @@ function openForm(t,parent=null){
   $('#f-deps').innerHTML=cand.length?cand.map(c=>`<label><input type="checkbox" value="${c.id}"${t&&t.deps.includes(c.id)?' checked':''}> <em>${esc(w[c.id])}</em> ${esc(c.title)}</label>`).join(''):'<div class="none">No other tasks to link yet.</div>';
   const col=t?t.color:(pv?pv.color:COLORS[kids(null).length%COLORS.length]);
   $('#f-color').innerHTML=swatches('col',col,'f-cc');
-  $('#f-del').hidden=!t;$('#f-err').textContent='';
+  $('#f-del').hidden=!t;$('#f-mv').hidden=!t;if(t){const sb=kids(t.parent),i=sb.indexOf(t);$('#f-up').disabled=i<1;$('#f-dn').disabled=i>=sb.length-1}$('#f-err').textContent='';
   const mine=new Set(t?(t.teams||[]):(pv?(pv.teams||[]):[]));
   $('#f-teams').innerHTML=[...new Set(S.teams.map(x=>x.dept))].map(d=>`<div class="dg"><b>${esc(d)}</b>${S.teams.filter(x=>x.dept===d).map(x=>`<button type="button" data-team="${esc(x.id)}" aria-pressed="${mine.has(x.id)}" style="--c:${esc(x.color)}"><i></i>${esc(x.name)}</button>`).join('')}${S.teams.filter(x=>x.dept===d).length>1?`<button type="button" class="all" data-dept="${esc(d)}">All ${esc(d)}</button>`:''}</div>`).join('')||'<div class="hint">No teams yet. Add them with the Teams button.</div>';
   hint();
@@ -613,6 +624,8 @@ $('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidde
 $('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
 $('#f-cancel').onclick=()=>$('#dlg').close();
+$('#f-up').onclick=()=>{const id=editing;$('#dlg').close();nudge(id,-1)};
+$('#f-dn').onclick=()=>{const id=editing;$('#dlg').close();nudge(id,1)};
 $('#f-del').onclick=()=>{const id=editing;$('#dlg').close();delTask(id)};
 $('#frm').addEventListener('submit',e=>{
   e.preventDefault();
@@ -659,9 +672,26 @@ chart.addEventListener('click',e=>{
     if(act==='tog'){t.collapsed=!t.collapsed;S.at=Date.now();render();save()}
     if(act==='sub')openForm(null,t.id);
     if(act==='del')delTask(t.id);return}
+  if(e.target.closest('.grip'))return;
   if(row&&e.target.closest('.cl')){sel=row.dataset.id;openForm(byId(sel))}
 });
-let drag=null,dragJustEnded=false;
+let drag=null,dragJustEnded=false,mv=null;
+chart.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||e.button)return;e.preventDefault();
+  const row=g.closest('.row'),t=byId(row.dataset.id),rows=[...chart.querySelectorAll('.row[data-id]')],ids=rows.map(r=>r.dataset.id);
+  const sib=rows.filter(r=>byId(r.dataset.id).parent===t.parent);
+  // last visible row of each sibling's subtree
+  const end=r=>{const d=new Set(desc(r.dataset.id).map(x=>x.id));let k=ids.indexOf(r.dataset.id);while(k+1<rows.length&&d.has(ids[k+1]))k++;return rows[k]};
+  mv={t,row,sib,end,tgt:null};row.classList.add('mv');document.body.classList.add('moving');g.setPointerCapture(e.pointerId)});
+chart.addEventListener('pointermove',e=>{if(!mv)return;const y=e.clientY;
+  chart.querySelectorAll('.dropA,.dropB').forEach(x=>x.classList.remove('dropA','dropB'));mv.tgt=null;
+  let best=null,bd=1e9;for(const r of mv.sib){const a=r.getBoundingClientRect().top,b=mv.end(r).getBoundingClientRect().bottom,d=y<a?a-y:y>b?y-b:0;if(d<bd){bd=d;best=r}}
+  if(!best)return;const a=best.getBoundingClientRect().top,b=mv.end(best).getBoundingClientRect().bottom,after=y>(a+b)/2;
+  if(best===mv.row)return;mv.tgt={id:best.dataset.id,after};(after?mv.end(best):best).classList.add(after?'dropA':'dropB');
+  const sc=chart.getBoundingClientRect();if(y<sc.top+60)chart.scrollTop-=12;else if(y>sc.bottom-30)chart.scrollTop+=12});
+const mvEnd=()=>{if(!mv)return;const {t,tgt}=mv;mv=null;document.body.classList.remove('moving');
+  chart.querySelectorAll('.mv,.dropA,.dropB').forEach(x=>x.classList.remove('mv','dropA','dropB'));
+  if(tgt&&moveTask(t.id,tgt.id,tgt.after)){sel=t.id;changed()}};
+chart.addEventListener('pointerup',mvEnd);chart.addEventListener('pointercancel',mvEnd);
 chart.addEventListener('pointerdown',e=>{
   const b=e.target.closest('.bar');if(!b||e.button)return;
   const t=byId(b.dataset.id),mode=e.target.dataset.h||'m';
@@ -712,6 +742,7 @@ document.addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||document.querySelector('dialog[open]');
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){e.preventDefault();e.shiftKey?redo():undo()}
   else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'&&!typing){e.preventDefault();redo()}
+  else if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')&&!typing&&sel){e.preventDefault();nudge(sel,e.key==='ArrowUp'?-1:1)}
   else if(e.key.toLowerCase()==='n'&&!typing&&!e.ctrlKey&&!e.metaKey){e.preventDefault();openForm(null)}
 });
 document.addEventListener('click',e=>{if(!e.target.closest('#exp'))$('#exp').open=false});
