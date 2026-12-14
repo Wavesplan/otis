@@ -1,4 +1,4 @@
-# Gantt planner
+# Wavesplan / Otis
 
 A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or use the GitHub Pages link of this repository.
 
