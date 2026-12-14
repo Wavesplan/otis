@@ -133,7 +133,7 @@ body.moving,body.moving *{cursor:grabbing!important}
 .bar .h.l{left:0}.bar .h.r{right:0}
 .bar.sum{ background:color-mix(in srgb,var(--ink) 25%,var(--bg));border-color:var(--ink)}
 .bar.sum .pg{background:var(--ink)}
-.bar.ms{width:18px;height:18px;top:11px;border-radius:2px;transform:rotate(45deg);background:var(--c);overflow:visible}
+.bar.ms{cursor:pointer;width:18px;height:18px;top:11px;border-radius:2px;transform:rotate(45deg);background:var(--c);overflow:visible}
 .bar.bad{outline:2px solid var(--bad);outline-offset:1px}
 .bar.hold{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 30%,var(--bg)) 0 5px,var(--bg) 5px 10px)}
 .bar.blk{outline:2px dashed var(--bad);outline-offset:1px}
@@ -726,12 +726,14 @@ chart.addEventListener('pointerup',mvEnd);chart.addEventListener('pointercancel'
 chart.addEventListener('pointerdown',e=>{
   const b=e.target.closest('.bar');if(!b||e.button)return;
   const t=byId(b.dataset.id),mode=e.target.dataset.h||'m';
-  if(gateT(t)&&mode!=='r'){const g=gateT(t);toast(`“${t.title}” starts at ◆ ${gName(g)}. Move the milestone, or change it in the task form.`);e.preventDefault();return}
-  drag={b,t,mode,x0:e.clientX,n:0,l:parseFloat(b.style.left),w:b.offsetWidth,sp:span(t),lbl:b.nextElementSibling};
+  const fixed=isMs(t)?'ms':(gateT(t)&&mode!=='r'?'gate':null);
+  drag={b,t,mode,fixed,x0:e.clientX,n:0,l:parseFloat(b.style.left),w:b.offsetWidth,sp:span(t),lbl:b.nextElementSibling};
   b.setPointerCapture(e.pointerId);e.preventDefault();
 });
 chart.addEventListener('pointermove',e=>{
-  if(!drag)return;const {dw}=geo;let n=Math.round((e.clientX-drag.x0)/dw);
+  if(!drag)return;const {dw}=geo;
+  if(drag.fixed){if(!drag.warned&&Math.abs(e.clientX-drag.x0)>Math.max(8,dw)){drag.warned=true;const t=drag.t;toast(drag.fixed==='ms'?`Milestones don't move by dragging. Click “${t.title}” and change its date.`:`“${t.title}” starts at ◆ ${gName(gateT(t))}. Change the milestone's date to move it.`)}return}
+  let n=Math.round((e.clientX-drag.x0)/dw);
   const {sp,mode}=drag;
   if(mode==='r')n=Math.max(n,diff(sp.e,sp.s));if(mode==='l')n=Math.min(n,diff(sp.s,sp.e));
   if(mode!=='r')n=Math.max(n,diff(sp.s,MINY+'-01-01'));if(mode!=='l')n=Math.min(n,diff(sp.e,MAXY+'-12-31'));

@@ -9,7 +9,7 @@ A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or
 - Teams grouped by department (ENG: Electrical, Mechanical, HID; MFG: Factory; SAT: Satellite Team), one or several per task, with a team filter and hours by team
 - Zoom by year, week or day; add years up to 2030
 - Drag bars to reschedule, dependencies with arrows, progress
-- Milestones on a date, or pinned to the end of a task (they move with it)
+- Milestones on a date (moved only by changing their date, not by dragging), or pinned to the end of a task (they move with it)
 - Start milestones: a task can start at a milestone; it stays on hold (striped, 🔒, progress 0%) until the milestone is marked reached, and shows as blocked once the date passes
 - Deadlines drawn as vertical lines across the chart, with a warning for tasks that end later
 - Holidays and vacation ranges (from–to), including Spain national holidays 2027–2030, left out of working days
