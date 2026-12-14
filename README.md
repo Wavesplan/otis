@@ -18,5 +18,6 @@ A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or
 - Workload by resource, export to JSON/CSV and import JSON
 
 - Several separate plans (My plans): create, open, duplicate and delete
+- Share: a link with the plan inside it; anyone can open it read-only on their own computer and save a copy
 
 Plans are saved in the browser you use (localStorage). To move a plan to another computer, use **Export / import → Download JSON** and then **Import JSON file** on the other computer.

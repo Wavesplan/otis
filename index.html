@@ -23,7 +23,7 @@ h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1
 #pname:hover,#pname:focus{border-bottom-color:#ffffff80;outline:none}
 #sync{font-size:13px;opacity:.85}
 .pbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-#plansBtn{background:#fff;color:#1240e0;border:0;border-radius:6px;padding:0 14px;min-height:40px;font-weight:600}
+#plansBtn,#shareBtn{background:#fff;color:#1240e0;border:0;border-radius:6px;padding:0 14px;min-height:40px;font-weight:600}
 .plist{display:grid;gap:6px;margin:12px 0;max-height:min(420px,55dvh);overflow:auto}
 .pl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 8px 8px 12px}
 .pl.cur{border-color:var(--acc);background:var(--zone)}
@@ -38,6 +38,13 @@ h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1
 .stats b{font:600 22px/1.2 "Space Grotesk",Inter,sans-serif}
 .stats span{font-size:13px;opacity:.85}
 .stats .bad b{color:#ffd0cc}
+.vbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;margin-top:10px;background:#ffffff26;padding:8px 12px;border-radius:6px;width:fit-content}
+.vbar button{background:#fff;color:#1240e0;border:0;border-radius:6px;padding:0 12px;min-height:34px;font-weight:600}
+.vbar button.g{background:transparent;color:#fff;border:1px solid #ffffff80}
+body.view #addTask,body.view #undo,body.view #redo,body.view #teamBtn,body.view #effBtn,body.view #dlBtn,body.view #holBtn,body.view #exp,body.view #plansBtn,body.view #shareBtn,body.view #sync,body.view .acts,body.view .grip,body.view #sample,body.view #auto,body.view label:has(>#auto){display:none!important}
+body.view .bar{cursor:pointer}
+.shl{display:flex;gap:8px;margin-top:12px}.shl input{flex:1;min-width:0;font-size:13px}
+.sub2{color:var(--mut);margin:0;font-size:14px;line-height:1.5}
 .sample{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;margin-top:10px;background:#ffffff1f;padding:6px 10px;border-radius:6px;width:fit-content}
 .sample button{background:#fff;color:#1240e0;border:0;border-radius:4px;padding:4px 10px;font-weight:600;min-height:32px}
 .bar-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(16px,calc((100vw - 1400px)/2));background:var(--zone);border-bottom:1px solid var(--line)}
@@ -260,9 +267,10 @@ dialog h2{font-size:24px;margin-bottom:14px}
 <header class="strip">
   <div class="top">
     <input id="pname" aria-label="Project name" maxlength="80" value="Product launch 2027">
-    <span class="pbar"><button type="button" id="plansBtn">My plans</button><span id="sync">Saved in this browser</span></span>
+    <span class="pbar"><button type="button" id="plansBtn">My plans</button><button type="button" id="shareBtn">Share</button><span id="sync">Saved in this browser</span></span>
   </div>
   <div class="stats" id="stats"></div>
+  <div class="vbar" id="vbar" hidden><span id="vtxt"></span><button type="button" id="vSave">Save a copy to my plans</button><button type="button" class="g" id="vMine">Go to my plans</button></div>
   <div class="sample" id="sample" hidden>Sample project, so you can see how it works. <button id="clearSample" type="button">Start an empty plan</button></div>
 </header>
 
@@ -368,6 +376,11 @@ dialog h2{font-size:24px;margin-bottom:14px}
   </form>
 </dialog>
 
+<dialog id="sdlg"><div class="cf"><h2>Share this plan</h2>
+<p class="sub2">Anyone with this link can open the plan on their own computer, as it is right now, without signing in. They see it read-only and can save their own copy. If you change the plan later, share a new link.</p>
+<div class="shl"><input id="s-url" readonly aria-label="Share link"><button type="button" class="btn pri" id="s-copy">Copy link</button></div>
+<p class="sub2" id="s-info" style="margin-top:8px;font-size:13px"></p>
+<div class="fa"><button type="button" class="btn" id="s-close">Close</button></div></div></dialog>
 <dialog id="pdlg"><div class="cf"><h2>My plans</h2>
 <p style="color:var(--mut);margin:0;font-size:14px">Each plan has its own tasks, years and settings. New plans copy the current plan's holidays. Rename a plan by editing its title at the top of the page.</p>
 <div class="fa" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn pri" id="p-new">+ New empty plan</button><button type="button" class="btn" id="p-dup">Duplicate current plan</button></div>
@@ -461,7 +474,7 @@ if(!PL||!Array.isArray(PL.list)||!PL.list.length){
   S=old&&Array.isArray(old.tasks)?old:sample();S.id='main';
   PL={cur:'main',list:[{id:'main',name:S.name,at:S.at||0}]};lsSet('gantt.p.main',JSON.stringify(S));lsSet('gantt.idx',JSON.stringify(PL));
 }else{S=loadPlan(PL.cur)||loadPlan(PL.list[0].id);if(!S){S=sample();S.id=PL.list[0].id}PL.cur=S.id}
-let hist=[],fut=[],sel=null,dbCol=null,dbPath='',dbObj=null,dbReady=false,dl=null,saveT=null;
+let VIEW=null,hist=[],fut=[],sel=null,dbCol=null,dbPath='',dbObj=null,dbReady=false,dl=null,saveT=null;
 
 /* ---------- model helpers ---------- */
 const byId=id=>S.tasks.find(t=>t.id===id);
@@ -505,7 +518,7 @@ const blocked=t=>{const g=holdOf(t);return g&&gDate(g)<=todayStr?g:null};
 const applyGates=()=>{let mvd=false;for(let i=0;i<30;i++){let ch=false;for(const t of S.tasks){const g=gateT(t);if(!g)continue;const d=gDate(g),sp=span(t);if(sp.s!==d){const n=diff(sp.s,d);if(add(sp.e,n)>MAXY+'-12-31'||d<MINY+'-01-01')continue;shift(t,n);ch=mvd=true}}if(!ch)break}
   for(const t of S.tasks)if(!kids(t.id).length&&!t.ms&&t.progress&&holdOf(t))t.progress=0;return mvd};
 const changed=()=>{S.sample=false;S.at=Date.now();if(applyGates()&&S.auto){resolve();applyGates()}recalc();render();save()};
-const writeNow=()=>{clearTimeout(saveT);saveT=null;const j=JSON.stringify(S);lsSet('gantt.p.'+S.id,j);
+const writeNow=()=>{clearTimeout(saveT);saveT=null;if(VIEW)return;const j=JSON.stringify(S);lsSet('gantt.p.'+S.id,j);
   let e=PL.list.find(x=>x.id===S.id);if(!e){e={id:S.id};PL.list.push(e)}e.name=S.name;e.at=S.at||0;PL.cur=S.id;lsSet('gantt.idx',JSON.stringify(PL));
   if(dbObj&&dbReady&&!S.sample)dbObj.doc(dbPath+'/'+S.id).set({id:S.id,name:S.name,data:j,at:S.at||0}).then(()=>{e.synced=true;lsSet('gantt.idx',JSON.stringify(PL));setSync('Saved to your account')}).catch(()=>setSync('Saved in this browser only'))};
 const save=()=>{clearTimeout(saveT);saveT=setTimeout(writeNow,500)};
@@ -603,6 +616,7 @@ function workload(){
 /* ---------- form ---------- */
 let editing=null;
 function openForm(t,parent=null){
+  if(VIEW&&!t)return;
   editing=t?t.id:null;const k=t?kids(t.id).length:0;
   $('#fTitle').textContent=t?'Edit task':(parent?'New subtask':'New task');
   const pv=parent&&byId(parent),ds=pv?span(pv).s:(S.tasks.length?span(S.tasks[S.tasks.length-1]).e:S.years[0]+'-01-04');
@@ -634,7 +648,8 @@ function openForm(t,parent=null){
   const mine=new Set(t?(t.teams||[]):(pv?(pv.teams||[]):[]));
   $('#f-teams').innerHTML=[...new Set(S.teams.map(x=>x.dept))].map(d=>`<div class="dg"><b>${esc(d)}</b>${S.teams.filter(x=>x.dept===d).map(x=>`<button type="button" data-team="${esc(x.id)}" aria-pressed="${mine.has(x.id)}" style="--c:${esc(x.color)}"><i></i>${esc(x.name)}</button>`).join('')}${S.teams.filter(x=>x.dept===d).length>1?`<button type="button" class="all" data-dept="${esc(d)}">All ${esc(d)}</button>`:''}</div>`).join('')||'<div class="hint">No teams yet. Add them with the Teams button.</div>';
   hint();
-  $('#dlg').showModal();$('#f-title').focus();
+  {const ro=!!VIEW;$('#frm').querySelectorAll('input,select,textarea,.sw button,.teams button,#f-chips button').forEach(x=>{if(ro)x.disabled=true});$('#frm button[type=submit]').hidden=ro;if(ro){$('#f-del').hidden=true;$('#f-mv').hidden=true;$('#fTitle').textContent='Task details';$('#f-cancel').textContent='Close'}else $('#f-cancel').textContent='Cancel'}
+  $('#dlg').showModal();if(!VIEW)$('#f-title').focus();
 }
 function hint(){
   const s=$('#f-start').value,e=$('#f-end').value;
@@ -707,7 +722,7 @@ chart.addEventListener('click',e=>{
   if(row&&e.target.closest('.cl')){sel=row.dataset.id;openForm(byId(sel))}
 });
 let drag=null,dragJustEnded=false,mv=null;
-chart.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||e.button)return;e.preventDefault();
+chart.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||e.button||VIEW)return;e.preventDefault();
   const row=g.closest('.row'),t=byId(row.dataset.id),rows=[...chart.querySelectorAll('.row[data-id]')],ids=rows.map(r=>r.dataset.id);
   const sib=rows.filter(r=>byId(r.dataset.id).parent===t.parent);
   // last visible row of each sibling's subtree
@@ -726,6 +741,7 @@ chart.addEventListener('pointerup',mvEnd);chart.addEventListener('pointercancel'
 chart.addEventListener('pointerdown',e=>{
   const b=e.target.closest('.bar');if(!b||e.button)return;
   const t=byId(b.dataset.id),mode=e.target.dataset.h||'m';
+  if(VIEW){sel=t.id;openForm(t);e.preventDefault();return}
   const fixed=isMs(t)?'ms':(gateT(t)&&mode!=='r'?'gate':null);
   drag={b,t,mode,fixed,x0:e.clientX,n:0,l:parseFloat(b.style.left),w:b.offsetWidth,sp:span(t),lbl:b.nextElementSibling};
   b.setPointerCapture(e.pointerId);e.preventDefault();
@@ -773,6 +789,7 @@ $('#pname').addEventListener('change',e=>{snap();S.name=e.target.value.trim()||'
 $('#clearSample').onclick=()=>{snap();S.tasks=[];S.name='My plan';S.years=[MINY];changed()};
 $('#clearAll').onclick=async()=>{$('#exp').open=false;if(!S.tasks.length)return;if(await ask('Delete all tasks?',`All ${S.tasks.length} tasks will be removed. You can undo this.`,'Delete all')){snap();S.tasks=[];changed()}};
 document.addEventListener('keydown',e=>{
+  if(VIEW)return;
   const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||document.querySelector('dialog[open]');
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){e.preventDefault();e.shiftKey?redo():undo()}
   else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'&&!typing){e.preventDefault();redo()}
@@ -867,7 +884,7 @@ const lateOf=t=>{if(kids(t.id).length)return null;const e=span(t).e;let r=null;f
 function lineList(){const L=[...(S.lines||[])].sort((a,b)=>a.d<b.d?-1:1);
   $('#l-list').innerHTML=L.length?L.map(x=>{const n=S.tasks.filter(t=>!kids(t.id).length&&span(t).e>x.d).length;return`<div class="r"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(x.c)};margin-right:6px"></i>${esc(nice(x.d))}</span><span>${esc(x.name)}${x.w?` <small style="color:var(--mut)">· ${n} task${n===1?'':'s'} end later</small>`:''}</span><button type="button" data-ldel="${esc(x.id)}" aria-label="Remove deadline ${esc(x.name)}">×</button></div>`}).join(''):'<div class="r" style="grid-template-columns:1fr"><span>No deadlines yet.</span></div>';
   $('#dlBtn').textContent=L.length?`Deadlines (${L.length})`:'Deadlines'}
-const openLines=()=>{lineList();if(!$('#l-sw').innerHTML)$('#l-sw').innerHTML=swatches('lcol','#c92a2a','l-cc');$('#l-err').textContent='';if(!$('#l-d').value){let e='0000';for(const t of S.tasks){const x=span(t).e;if(x>e)e=x}$('#l-d').value=e!=='0000'?e:S.years[0]+'-12-31'}$('#ldlg').showModal()};
+const openLines=()=>{if(VIEW)return;lineList();if(!$('#l-sw').innerHTML)$('#l-sw').innerHTML=swatches('lcol','#c92a2a','l-cc');$('#l-err').textContent='';if(!$('#l-d').value){let e='0000';for(const t of S.tasks){const x=span(t).e;if(x>e)e=x}$('#l-d').value=e!=='0000'?e:S.years[0]+'-12-31'}$('#ldlg').showModal()};
 $('#dlBtn').onclick=openLines;
 $('#l-close').onclick=()=>{if($('#l-n').value.trim()&&$('#l-d').value){$('#lfrm').requestSubmit();if($('#l-err').textContent)return}$('#ldlg').close()};
 $('#lfrm').addEventListener('submit',e=>{e.preventDefault();const d=$('#l-d').value,n=$('#l-n').value.trim()||'Deadline';
@@ -879,7 +896,7 @@ $('#l-list').addEventListener('click',e=>{const b=e.target.closest('[data-ldel]'
 /* ---------- holidays ---------- */
 const ES=y=>{const gf={2027:'03-26',2028:'04-14',2029:'03-30',2030:'04-19'}[y];return[['01-01',"New Year's Day"],['01-06','Epiphany'],[gf,'Good Friday'],['05-01','Labour Day'],['08-15','Assumption'],['10-12','National Day of Spain'],['11-01',"All Saints' Day"],['12-06','Constitution Day'],['12-08','Immaculate Conception'],['12-25','Christmas Day']].map(([d,n])=>({d:y+'-'+d,name:n}))};
 const sortHol=()=>S.holidays.sort((a,b)=>a.d<b.d?-1:1);
-function toggleHol(d){snap();const i=S.holidays.findIndex(h=>h.d===d);if(i>=0){S.holidays.splice(i,1);toast(`${nice(d)} is a working day again`)}else{S.holidays.push({d,name:''});sortHol();toast(`${nice(d)} marked as holiday`)}changed()}
+function toggleHol(d){if(VIEW)return;snap();const i=S.holidays.findIndex(h=>h.d===d);if(i>=0){S.holidays.splice(i,1);toast(`${nice(d)} is a working day again`)}else{S.holidays.push({d,name:''});sortHol();toast(`${nice(d)} marked as holiday`)}changed()}
 const holGroups=()=>{const G=[];for(const h of S.holidays){const g=G[G.length-1];if(g&&g.name===(h.name||'')&&diff(g.to,h.d)===1){g.to=h.d;g.n++}else G.push({from:h.d,to:h.d,name:h.name||'',n:1})}return G};
 const wdName=d=>new Date(P(d)).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short'});
 function holList(){
@@ -942,6 +959,17 @@ $('#p-list').addEventListener('click',e=>{const o=e.target.closest('[data-open]'
   if(o){$('#pdlg').close();openPlan(o.dataset.open)}if(d)dupPlan(d.dataset.dup);if(x)delPlan(x.dataset.pdel)});
 
 /* ---------- export / import ---------- */
+function normPlan(d){if(!d||!Array.isArray(d.tasks))throw 0;let S;
+    const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
+    if(!ok)throw 0;
+    S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH,gate:String(t.gate||'')}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+    S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
+    S.lines=Array.isArray(d.lines)?d.lines.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)).map(x=>({id:String(x.id||newId()),d:x.d,name:String(x.name||'Deadline'),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#c92a2a',w:x.w!==false})):[];
+    S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
+    const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
+    return S}
+
 function csv(){
   const w=wbsMap(),q=v=>`"${String(v).replace(/"/g,'""')}"`;
   const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Teams','Milestone','End milestone','Notes']];
@@ -957,18 +985,36 @@ $('#dlJson').onclick=()=>saveFile(fname('json'),new Blob([JSON.stringify(S,null,
 $('#dlCsv').onclick=()=>saveFile(fname('csv'),new Blob(['﻿'+csv()],{type:'text/csv'}));
 $('#imp').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';$('#exp').open=false;if(!f)return;
-  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.tasks))throw 0;
-    const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
-    if(!ok)throw 0;
-    writeNow();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
-    S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
-    S.lines=Array.isArray(d.lines)?d.lines.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)).map(x=>({id:String(x.id||newId()),d:x.d,name:String(x.name||'Deadline'),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#c92a2a',w:x.w!==false})):[];
-    S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
-    const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
+  try{const d=JSON.parse(await f.text());const n=normPlan(d);writeNow();S=n;
     S.id=newId();hist=[];fut=[];changed();toast(`Imported “${S.name}” as a new plan`)}
   catch(err){toast('That file is not a plan exported from this app')}
 };
+
+/* ---------- share ---------- */
+const PAGES='https://lolagarciasuelto-spec.github.io/gantt-planner/';
+const b64u=buf=>{let x='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)x+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(x).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64u=x=>{const b=atob(x.replace(/-/g,'+').replace(/_/g,'/'));const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const pack=async o=>'z'+b64u(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+const unpack=async x=>{if(x[0]!=='z')throw 0;return JSON.parse(await new Response(new Blob([unb64u(x.slice(1))]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())};
+const baseUrl=()=>/github\.io$/.test(location.hostname)?location.origin+location.pathname:PAGES;
+$('#shareBtn').onclick=async()=>{writeNow();
+  const o=JSON.parse(JSON.stringify(S));delete o.id;o.sample=false;o.sharedAt=Date.now();
+  try{const url=baseUrl()+'#plan='+await pack(o);$('#s-url').value=url;
+    $('#s-info').textContent=`Link for “${S.name}”: ${S.tasks.length} task${S.tasks.length===1?'':'s'}, ${Math.round(url.length/100)/10} k characters. The plan travels inside the link; nothing is uploaded.`;
+    $('#sdlg').showModal();$('#s-url').select()}catch(e){toast('This browser cannot make share links')}};
+$('#s-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#s-url').value);toast('Link copied. Paste it in an email or chat.')}catch(e){$('#s-url').select();toast('Select the link and copy it')}};
+$('#s-close').onclick=()=>$('#sdlg').close();
+const leaveView=()=>{location.replace(location.href.split('#')[0])};
+$('#vMine').onclick=leaveView;
+$('#vSave').onclick=()=>{const c=JSON.parse(JSON.stringify(VIEW));c.id=newId();c.at=Date.now();c.sample=false;delete c.sharedAt;
+  lsSet('gantt.p.'+c.id,JSON.stringify(c));PL.list.push({id:c.id,name:c.name,at:c.at});PL.cur=c.id;lsSet('gantt.idx',JSON.stringify(PL));leaveView()};
+async function openShared(){const m=location.hash.match(/^#plan=([\w-]+)/);if(!m)return false;
+  try{const d=await unpack(m[1]);const n=normPlan(d);n.id='shared';n.sample=false;n.at=+d.sharedAt||Date.now();n.years=Array.isArray(d.years)?d.years.filter(y=>y>=MINY&&y<=MAXY):[MINY];if(!n.years.length)n.years=[MINY];
+    VIEW=n;S=JSON.parse(JSON.stringify(n));hist=[];fut=[];sel=null;document.body.classList.add('view');$('#pname').readOnly=true;
+    $('#vtxt').innerHTML=`👁 Shared plan, read-only${d.sharedAt?' · shared on '+esc(new Date(+d.sharedAt).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})):''}. Click a task to see its details.`;$('#vbar').hidden=false;
+    render();setTimeout(()=>$('#goStart').click(),50);return true}
+  catch(e){toast('This share link is damaged or incomplete');history.replaceState(null,'',location.href.split('#')[0]);return false}}
+addEventListener('hashchange',()=>{if(/^#plan=/.test(location.hash))location.reload()});
 
 /* ---------- start ---------- */
 if(!(S.zoom in ZOOM))S.zoom='year';
@@ -976,6 +1022,7 @@ render();
 let lastW=0;const ro=new ResizeObserver(()=>{const w=chart.clientWidth;if(S.zoom==='year'&&w!==lastW&&!drag){lastW&&render()}lastW=w});ro.observe(chart);
 setTimeout(()=>$('#goStart').click(),50);
 (async()=>{
+  if(await openShared())return;
   if(!window.claude||!claude.use){$('#dlJson').hidden=false;$('#dlCsv').hidden=false;return}
   try{dl=await claude.use('downloads');if(dl){$('#dlJson').hidden=false;$('#dlCsv').hidden=false}}catch(e){}
   try{
