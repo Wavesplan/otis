@@ -11,4 +11,6 @@ A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or
 - Effective time %: hours = working days × 8 h × % of the day really spent on the task (per task or for many tasks at once)
 - Workload by resource, export to JSON/CSV and import JSON
 
+- Several separate plans (My plans): create, open, duplicate and delete
+
 Plans are saved in the browser you use (localStorage). To move a plan to another computer, use **Export / import → Download JSON** and then **Import JSON file** on the other computer.

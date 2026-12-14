@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gantt planner</title>
-<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, mark holidays, set effective time per task, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
+<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, mark holidays, set effective time per task, keep several separate plans, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mut:light-dark(#5a6275,#9aa3bd);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#dfe4f2,#232b45);--wk:light-dark(#f5f7fd,#0e1325);--acc:light-dark(#1240e0,#6d8bff);--strip:#1240e0;--bad:#d4342c;--hol:light-dark(#fde3e0,#3b171a);--lw:640px;--row:40px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -21,6 +22,17 @@ h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1
 #pname{background:transparent;border:0;border-bottom:2px solid transparent;color:#fff;font:600 clamp(26px,4vw,40px)/1.1 "Space Grotesk",Inter,sans-serif;padding:2px 0;width:min(100%,640px)}
 #pname:hover,#pname:focus{border-bottom-color:#ffffff80;outline:none}
 #sync{font-size:13px;opacity:.85}
+.pbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#plansBtn{background:#fff;color:#1240e0;border:0;border-radius:6px;padding:0 14px;min-height:40px;font-weight:600}
+.plist{display:grid;gap:6px;margin:12px 0;max-height:min(420px,55dvh);overflow:auto}
+.pl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 8px 8px 12px}
+.pl.cur{border-color:var(--acc);background:var(--zone)}
+.pl .o{border:0;background:none;text-align:left;padding:4px 0;display:grid;min-height:44px}
+.pl .o b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .o span{font-size:13px;color:var(--mut)}
+.pl .a{display:flex;gap:4px}
+.pl .a button{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:0 10px;min-height:36px;font-size:13px}
+.pl .a button.x:hover{color:var(--bad);border-color:var(--bad)}
 .stats{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:10px}
 .stats div{display:flex;flex-direction:column}
 .stats b{font:600 22px/1.2 "Space Grotesk",Inter,sans-serif}
@@ -171,7 +183,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
 <header class="strip">
   <div class="top">
     <input id="pname" aria-label="Project name" maxlength="80" value="Product launch 2027">
-    <span id="sync">Saved in this browser</span>
+    <span class="pbar"><button type="button" id="plansBtn">My plans</button><span id="sync">Saved in this browser</span></span>
   </div>
   <div class="stats" id="stats"></div>
   <div class="sample" id="sample" hidden>Sample project, so you can see how it works. <button id="clearSample" type="button">Start an empty plan</button></div>
@@ -257,6 +269,11 @@ dialog h2{font-size:24px;margin-bottom:14px}
   </form>
 </dialog>
 
+<dialog id="pdlg"><div class="cf"><h2>My plans</h2>
+<p style="color:var(--mut);margin:0;font-size:14px">Each plan has its own tasks, years and settings. New plans copy the current plan's holidays. Rename a plan by editing its title at the top of the page.</p>
+<div class="fa" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn pri" id="p-new">+ New empty plan</button><button type="button" class="btn" id="p-dup">Duplicate current plan</button></div>
+<div class="plist" id="p-list"></div>
+<div class="fa"><button type="button" class="btn" id="p-close">Close</button></div></div></dialog>
 <dialog id="edlg"><form class="cf" id="efrm" novalidate><h2>Effective time</h2>
 <p style="color:var(--mut);margin:0 0 14px;font-size:14px">Share of each 8 h working day really spent on the work. Hours = working days × 8 h × this %. Holidays and weekends are already left out.</p>
 <div class="fg"><div class="full eff"><label for="e-eff">Effective time</label><div class="effrow"><input id="e-eff" type="number" min="1" max="100" step="1" inputmode="numeric"><span>%</span><div class="chips" id="e-chips"></div></div></div>
@@ -291,7 +308,7 @@ const nice=s=>new Date(P(s)).toLocaleDateString('en-GB',{timeZone:'UTC',day:'num
 const short=s=>new Date(P(s)).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'})+' ’'+s.slice(2,4);
 const fmtH=h=>(Math.round(h*10)/10).toLocaleString('en-GB');
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-let S;
+let S,PL;
 const holSet=()=>new Set((S.holidays||[]).map(h=>h.d));
 const workdays=(s,e)=>{const H=holSet();let n=0;for(let t=P(s),E=P(e);t<=E;t+=DAY){const d=new Date(t).getUTCDay();if(d&&d<6&&!H.has(F(t)))n++}return n};
 const holIn=(s,e)=>(S.holidays||[]).filter(h=>h.d>=s&&h.d<=e&&new Date(P(h.d)).getUTCDay()%6).length;
@@ -315,8 +332,18 @@ const sample=()=>{
   ]};
 };
 
-try{const raw=localStorage.getItem('gantt.v1');S=raw?JSON.parse(raw):sample()}catch(e){S=sample()}
-let hist=[],fut=[],sel=null,dbRef=null,dbReady=false,dl=null,saveT=null;
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const loadPlan=id=>{try{const v=JSON.parse(lsGet('gantt.p.'+id));if(v&&Array.isArray(v.tasks)){v.id=id;return v}}catch(e){}return null};
+try{PL=JSON.parse(lsGet('gantt.idx'))}catch(e){}
+if(!PL||!Array.isArray(PL.list)||!PL.list.length){
+  let old=null;try{old=JSON.parse(lsGet('gantt.v1'))}catch(e){}
+  S=old&&Array.isArray(old.tasks)?old:sample();S.id='main';
+  PL={cur:'main',list:[{id:'main',name:S.name,at:S.at||0}]};lsSet('gantt.p.main',JSON.stringify(S));lsSet('gantt.idx',JSON.stringify(PL));
+}else{S=loadPlan(PL.cur)||loadPlan(PL.list[0].id);if(!S){S=sample();S.id=PL.list[0].id}PL.cur=S.id}
+let hist=[],fut=[],sel=null,dbCol=null,dbPath='',dbObj=null,dbReady=false,dl=null,saveT=null;
 
 /* ---------- model helpers ---------- */
 const byId=id=>S.tasks.find(t=>t.id===id);
@@ -340,7 +367,10 @@ const HPD=8,EFFS=[10,20,30,40,50,75,100];
 const calcH=(s,e,eff)=>Math.round(workdays(s,e)*HPD*eff/100*10)/10;
 const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=calcH(t.start,t.end,t.effort||100)};
 const changed=()=>{S.sample=false;S.at=Date.now();recalc();render();save()};
-const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{const j=JSON.stringify(S);try{localStorage.setItem('gantt.v1',j)}catch(e){}if(dbRef&&dbReady){dbRef.set({data:j,at:S.at}).then(()=>setSync('Saved to your account')).catch(()=>setSync('Saved in this browser only'))}},500)};
+const writeNow=()=>{clearTimeout(saveT);saveT=null;const j=JSON.stringify(S);lsSet('gantt.p.'+S.id,j);
+  let e=PL.list.find(x=>x.id===S.id);if(!e){e={id:S.id};PL.list.push(e)}e.name=S.name;e.at=S.at||0;PL.cur=S.id;lsSet('gantt.idx',JSON.stringify(PL));
+  if(dbObj&&dbReady&&!S.sample)dbObj.doc(dbPath+'/'+S.id).set({id:S.id,name:S.name,data:j,at:S.at||0}).then(()=>{e.synced=true;lsSet('gantt.idx',JSON.stringify(PL));setSync('Saved to your account')}).catch(()=>setSync('Saved in this browser only'))};
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(writeNow,500)};
 const setSync=t=>$('#sync').textContent=t;
 const undo=()=>{if(!hist.length)return;fut.push(JSON.stringify(S));S=JSON.parse(hist.pop());S.at=Date.now();render();save()};
 const redo=()=>{if(!fut.length)return;hist.push(JSON.stringify(S));S=JSON.parse(fut.pop());S.at=Date.now();render();save()};
@@ -400,6 +430,7 @@ function render(){
   if(document.activeElement!==$('#pname'))$('#pname').value=S.name;
   $('#sample').hidden=!S.sample;
   stats();workload();holList();
+  $('#plansBtn').textContent=PL.list.length>1?`My plans (${PL.list.length})`:'My plans';
 }
 function stats(){
   const roots=kids(null),all=S.tasks.filter(t=>!t.ms||kids(t.id).length);
@@ -595,6 +626,33 @@ $('#h-list').addEventListener('click',e=>{const b=e.target.closest('[data-hd]');
 $('#h-es').onclick=()=>{snap();const have=new Set(S.holidays.map(h=>h.d));let n=0;for(let y=MINY;y<=MAXY;y++)for(const h of ES(y))if(!have.has(h.d)){S.holidays.push(h);n++}sortHol();changed();holList();toast(n?`Added ${n} holidays`:'They are already in the list')};
 $('#h-clear').onclick=async()=>{if(!S.holidays.length)return;$('#hdlg').close();if(await ask('Remove all holidays?',`All ${S.holidays.length} holidays will be removed. You can undo this.`,'Remove all')){snap();S.holidays=[];changed()}};
 
+/* ---------- plans ---------- */
+const blank=()=>({name:'Untitled plan',years:[MINY],zoom:'year',auto:true,sample:false,seq:0,at:Date.now(),tasks:[],holidays:JSON.parse(JSON.stringify(S.holidays||[])),defEff:S.defEff||100,id:newId()});
+function openPlan(id){if(id===S.id)return;writeNow();const p=loadPlan(id);if(!p)return toast('That plan could not be opened');S=p;PL.cur=id;lsSet('gantt.idx',JSON.stringify(PL));hist=[];fut=[];sel=null;$('#q').value='';render();setTimeout(()=>$('#goStart').click(),30)}
+function plansList(){
+  const L=[...PL.list].sort((a,b)=>(b.at||0)-(a.at||0));
+  $('#p-list').innerHTML=L.map(e=>{const p=e.id===S.id?S:loadPlan(e.id),n=p?p.tasks.length:0,when=e.at>1e12?new Date(e.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'not edited yet';
+    return`<div class="pl${e.id===S.id?' cur':''}"><button type="button" class="o" data-open="${esc(e.id)}"><b>${esc(e.id===S.id?S.name:e.name)}</b><span>${e.id===S.id?'Open now · ':''}${n} task${n===1?'':'s'} · ${esc(when)}</span></button><span class="a"><button type="button" data-dup="${esc(e.id)}">Duplicate</button><button type="button" class="x" data-pdel="${esc(e.id)}" aria-label="Delete plan">Delete</button></span></div>`}).join('');
+  $('#plansBtn').textContent=PL.list.length>1?`My plans (${PL.list.length})`:'My plans';
+}
+$('#plansBtn').onclick=()=>{writeNow();plansList();$('#pdlg').showModal()};
+$('#p-close').onclick=()=>$('#pdlg').close();
+$('#p-new').onclick=()=>{writeNow();S=blank();PL.list.push({id:S.id,name:S.name,at:S.at});hist=[];fut=[];$('#pdlg').close();changed();$('#pname').focus();$('#pname').select();toast('New plan created. Give it a name.')};
+const dupPlan=id=>{writeNow();const p=id===S.id?S:loadPlan(id);if(!p)return;S=JSON.parse(JSON.stringify(p));S.id=newId();S.name=p.name+' (copy)';S.sample=false;PL.list.push({id:S.id,name:S.name,at:0});hist=[];fut=[];changed();plansList();toast(`Opened “${S.name}”`)};
+$('#p-dup').onclick=()=>dupPlan(S.id);
+async function delPlan(id){
+  const e=PL.list.find(x=>x.id===id);if(!e)return;const name=id===S.id?S.name:e.name;
+  $('#pdlg').close();
+  if(!await ask('Delete plan?',`“${name}” and all its tasks will be deleted for good. This cannot be undone.`,'Delete plan'))return $('#pdlg').showModal();
+  PL.list=PL.list.filter(x=>x.id!==id);lsDel('gantt.p.'+id);
+  if(dbObj&&dbReady)dbObj.doc(dbPath+'/'+id).delete().catch(()=>{});
+  if(id===S.id){clearTimeout(saveT);saveT=null;const nx=[...PL.list].sort((a,b)=>(b.at||0)-(a.at||0))[0];if(nx){S=loadPlan(nx.id)||blank()}else{S=blank();PL.list.push({id:S.id,name:S.name,at:S.at})}PL.cur=S.id;hist=[];fut=[];render();writeNow()}
+  else lsSet('gantt.idx',JSON.stringify(PL));
+  plansList();$('#pdlg').showModal();toast(`Deleted “${name}”`);
+}
+$('#p-list').addEventListener('click',e=>{const o=e.target.closest('[data-open]'),d=e.target.closest('[data-dup]'),x=e.target.closest('[data-pdel]');
+  if(o){$('#pdlg').close();openPlan(o.dataset.open)}if(d)dupPlan(d.dataset.dup);if(x)delPlan(x.dataset.pdel)});
+
 /* ---------- export / import ---------- */
 function csv(){
   const w=wbsMap(),q=v=>`"${String(v).replace(/"/g,'""')}"`;
@@ -614,11 +672,11 @@ $('#imp').onchange=async e=>{
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.tasks))throw 0;
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
-    snap();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
+    writeNow();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
       tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
     const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
-    changed();toast(`Imported ${S.tasks.length} tasks`)}
+    S.id=newId();hist=[];fut=[];changed();toast(`Imported “${S.name}” as a new plan`)}
   catch(err){toast('That file is not a plan exported from this app')}
 };
 
@@ -633,14 +691,23 @@ if(S.sample)setTimeout(()=>$('#goStart').click(),50);
   try{
     const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user)return;
     const uid=await user.id();if(!uid)return;
-    dbRef=db.doc(`data/users/${uid}/gantt`);
+    dbObj=db;dbPath=`data/users/${uid}/lists/plans`;dbCol=db.collection(dbPath);
     const timer=setTimeout(()=>{if(!dbReady)setSync('Saved in this browser only')},10000);
-    dbRef.onSnapshot(snap=>{
+    dbCol.onSnapshot(async snap=>{
       if(snap.metadata&&snap.metadata.fromCache&&!dbReady)return;
       clearTimeout(timer);
-      if(snap.exists){const d=snap.data();if(d&&d.data&&(+d.at||0)>(S.at||0)){try{S=JSON.parse(d.data);hist=[];fut=[];render()}catch(e){}}}
-      const first=!dbReady;dbReady=true;setSync('Saved to your account');
-      if(first&&!S.sample&&(!snap.exists||(S.at||0)>(+snap.data().at||0)))save();
+      const first=!dbReady,seen=new Set();let curChanged=false;
+      for(const d of snap.docs){const v=d.data()||{},id=v.id||d.id;if(!id||!v.data)continue;seen.add(id);
+        let e=PL.list.find(x=>x.id===id);if(!e){e={id,name:v.name||'Plan',at:0};PL.list.push(e)}e.synced=true;
+        if((+v.at||0)>(id===S.id?(S.at||0):(e.at||0))){lsSet('gantt.p.'+id,v.data);e.at=+v.at||0;e.name=v.name||e.name;if(id===S.id)curChanged=true}}
+      if(first&&!snap.docs.length){try{const o=await db.doc(`data/users/${uid}/gantt`).get();if(o.exists){const v=o.data();if(v&&v.data){const p=JSON.parse(v.data);if(Array.isArray(p.tasks)&&p.tasks.length&&(+v.at||0)>(PL.list.find(x=>x.id==='main')||{at:0}).at){p.id='main';lsSet('gantt.p.main',JSON.stringify(p));let e=PL.list.find(x=>x.id==='main');if(!e){e={id:'main'};PL.list.push(e)}e.name=p.name;e.at=+v.at||0;if(S.id==='main')curChanged=true}}}}catch(e){}}
+      if(!first)PL.list=PL.list.filter(e=>seen.has(e.id)||!e.synced);
+      if(first&&S.sample&&seen.size){PL.list=PL.list.filter(e=>e.id!==S.id||seen.has(e.id));if(!seen.has(S.id)){const nx=[...PL.list].sort((a,b)=>(b.at||0)-(a.at||0))[0];S=loadPlan(nx.id);curChanged=false;hist=[];fut=[];render()}}
+      if(!PL.list.find(e=>e.id===S.id)){const nx=[...PL.list].sort((a,b)=>(b.at||0)-(a.at||0))[0];S=nx&&loadPlan(nx.id)||blank();if(!nx)PL.list.push({id:S.id,name:S.name,at:S.at});hist=[];fut=[];render()}
+      if(curChanged){const p=loadPlan(S.id);if(p){S=p;hist=[];fut=[];render()}}
+      PL.cur=S.id;lsSet('gantt.idx',JSON.stringify(PL));dbReady=true;setSync('Saved to your account');
+      if(first)for(const e of PL.list){if(seen.has(e.id))continue;const p=e.id===S.id?S:loadPlan(e.id);if(p&&!p.sample)db.doc(dbPath+'/'+e.id).set({id:e.id,name:p.name,data:JSON.stringify(p),at:p.at||0}).then(()=>{e.synced=true;lsSet('gantt.idx',JSON.stringify(PL))}).catch(()=>{})}
+      if($('#pdlg').open)plansList();else $('#plansBtn').textContent=PL.list.length>1?`My plans (${PL.list.length})`:'My plans';
     },()=>{clearTimeout(timer);setSync('Saved in this browser only')});
   }catch(e){setSync('Saved in this browser only')}
 })();
