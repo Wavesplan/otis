@@ -12,6 +12,7 @@ A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or
 - Deadlines drawn as vertical lines across the chart, with a warning for tasks that end later
 - Holidays and vacation ranges (from–to), including Spain national holidays 2027–2030, left out of working days
 - Effective time %: hours = working days × 8 h × % of the day really spent on the task (per task or for many tasks at once)
+- Automatic plan summary (phases, key dates, team hours, hours by quarter, issues), copyable as text
 - Workload by resource, export to JSON/CSV and import JSON
 
 - Several separate plans (My plans): create, open, duplicate and delete
