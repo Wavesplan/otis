@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gantt planner</title>
-<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays and vacation ranges, set effective time per task, keep several separate plans, assign tasks to teams such as ENG electrical, mechanical, HID and MFG factory, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
+<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays and vacation ranges, draw deadline lines, set effective time per task, keep several separate plans, assign tasks to teams such as ENG electrical, mechanical, HID and MFG factory, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -91,6 +91,11 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 .hl2 button:hover{color:var(--bad);background:var(--zone)}
 .fg.hadd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:end}
 @media(max-width:640px){.fg.hadd{grid-template-columns:minmax(0,1fr)}}
+.bg .vl{position:absolute;top:0;bottom:0;border-left:3px solid var(--c);z-index:1}
+.hr b.vlab{position:absolute;top:2px;z-index:2;transform:translateX(-100%);background:var(--c);color:#fff;font-size:11px;font-weight:600;padding:2px 6px;border-radius:3px 0 0 3px;white-space:nowrap;cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.bar.late{box-shadow:0 0 0 2px #fff,0 0 0 4px #e8590c}
+.bar.ms.late{box-shadow:0 0 0 2px #fff,0 0 0 4px #e8590c}
+.stats .late b{color:#ffd8a8}
 .bg .td{position:absolute;top:0;bottom:0;border-left:2px dashed var(--bad)}
 #deps{overflow:visible;z-index:1}
 #deps path{fill:none;stroke:var(--mut);stroke-width:1.4}
@@ -227,6 +232,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
   </div>
   <label class="chk" title="When a task moves later, push the tasks that depend on it"><input type="checkbox" id="auto"> Auto-shift dependents</label>
   <button class="btn" id="effBtn" type="button">Effective time</button>
+  <button class="btn" id="dlBtn" type="button">Deadlines</button>
   <button class="btn" id="holBtn" type="button">Holidays</button>
   <button class="btn" id="goStart" type="button">Go to first task</button>
   <span class="sp"></span>
@@ -265,6 +271,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
         <li>Hours = working days × 8 h × effective time %. Set the % per task in its form, or for many tasks at once with <b>Effective time</b>; hours then update when dates or holidays change.</li>
         <li>Teams: assign each task to one or several teams in its form; filter the chart by team or department with the menu next to the search box. Edit the list with <b>Teams</b>.</li>
         <li>Milestones: tick <b>Milestone</b> for a single date, or <b>Milestone at the end of this task</b> to pin a diamond to a task's end date that moves with it.</li>
+        <li><b>Deadlines</b> draw a vertical line on a date (for example the project end); tasks ending after it are outlined in orange. Click a deadline's label to edit them.</li>
         <li>Holidays and vacations (a single day or a From–To range) are shaded red and are left out of working days and the suggested hours. In Day view, click a day in the header to mark or unmark it.</li>
         <li>Shortcuts: <kbd>N</kbd> new task, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo.</li>
       </ul>
@@ -320,6 +327,13 @@ dialog h2{font-size:24px;margin-bottom:14px}
 <p class="hint" id="e-prev" style="margin:12px 0 0"></p>
 <div class="err" id="e-err" role="alert"></div>
 <div class="fa"><button type="button" class="btn" id="e-cancel">Cancel</button><button type="submit" class="btn pri">Recalculate hours</button></div></form></dialog>
+<dialog id="ldlg"><div class="cf"><h2>Deadlines</h2>
+<p style="color:var(--mut);margin:0;font-size:14px">A deadline is drawn as a vertical line at the end of its date, across the whole chart. Tasks that end after a deadline with the warning on get an orange outline.</p>
+<form id="lfrm" class="fg hadd" novalidate style="margin-top:12px"><label>Date<input type="date" id="l-d" min="2027-01-01" max="2030-12-31"></label><label>Name<input id="l-n" maxlength="40" placeholder="e.g. Project end" autocomplete="off"></label><label>Colour<select id="l-c"><option value="#c92a2a">Red</option><option value="#e8590c">Orange</option><option value="#1240e0">Blue</option><option value="#2b2f36">Black</option></select></label><button class="btn pri" type="submit">Add</button></form>
+<label class="chk" style="font-size:14px"><input type="checkbox" id="l-w" checked> Warn about tasks that end after this date</label>
+<div class="err" id="l-err" role="alert"></div>
+<div class="hl2" id="l-list"></div>
+<div class="fa"><button type="button" class="btn pri" id="l-close">Done</button></div></div></dialog>
 <dialog id="hdlg"><div class="cf"><h2>Holidays</h2>
 <p class="sub" style="color:var(--mut);margin:0 0 12px;font-size:14px">Holidays and vacations: add a single day, or fill in To as well for a range. They are shaded on the chart and left out of working days and hours.</p>
 <form id="hfrm" class="fg hadd" novalidate><label>From<input type="date" id="h-d" min="2027-01-01" max="2030-12-31"></label><label>To (for a range)<input type="date" id="h-to" min="2027-01-01" max="2030-12-31"></label><label>Name (optional)<input id="h-n" maxlength="60" placeholder="e.g. Summer holidays" autocomplete="off"></label><button class="btn pri" type="submit">Add</button></form>
@@ -397,7 +411,7 @@ const ancestors=t=>{const a=[];let p=t.parent&&byId(t.parent);while(p){a.push(p.
 const dependsOn=(a,b,seen=new Set())=>{if(a===b)return true;if(seen.has(a))return false;seen.add(a);const t=byId(a);return!!t&&t.deps.some(d=>dependsOn(d,b,seen))};
 const shift=(t,n)=>{const k=kids(t.id);if(k.length)k.forEach(c=>shift(c,n));else{t.start=add(t.start,n);t.end=add(t.end,n)}};
 const conflict=t=>t.deps.some(d=>{const p=byId(d);return p&&span(t).s<=span(p).e});
-const ensureYears=()=>{let m=S.years[S.years.length-1];for(const t of S.tasks){const y=+span(t).e.slice(0,4);if(y>m)m=y}while(S.years[S.years.length-1]<Math.min(m,MAXY))S.years.push(S.years[S.years.length-1]+1)};
+const ensureYears=()=>{let m=S.years[S.years.length-1];for(const t of S.tasks){const y=+span(t).e.slice(0,4);if(y>m)m=y}for(const x of (S.lines||[])){const y=+x.d.slice(0,4);if(y>m)m=y}while(S.years[S.years.length-1]<Math.min(m,MAXY))S.years.push(S.years[S.years.length-1]+1)};
 const resolve=()=>{for(let i=0;i<60;i++){let ch=false;for(const t of S.tasks){if(!t.deps.length)continue;const sp=span(t);let me='0000';for(const d of t.deps){const p=byId(d);if(p){const e=span(p).e;if(e>me)me=e}}if(me!=='0000'&&sp.s<=me){const n=diff(sp.s,me)+1;if(span(t).e>=MAXY+'-12-31'||add(sp.e,n)>MAXY+'-12-31'){toast('Some dependent tasks could not move past 2030');return}shift(t,n);ch=true}}if(!ch)return}};
 const defTeams=()=>[{id:'ele',dept:'ENG',name:'Electrical',code:'ELE',color:'#d9480f'},{id:'mec',dept:'ENG',name:'Mechanical',code:'MEC',color:'#1971c2'},{id:'hid',dept:'ENG',name:'HID',code:'HID',color:'#7048e8'},{id:'mfg',dept:'MFG',name:'Factory',code:'MFG',color:'#0c8599'},{id:'sat',dept:'SAT',name:'Satellite Team',code:'SAT',color:'#c2255c'}];
 const teamOf=id=>(S.teams||[]).find(x=>x.id===id);
@@ -437,6 +451,7 @@ function rows(){
 }
 function render(){
   if(!Array.isArray(S.holidays))S.holidays=[];
+  if(!Array.isArray(S.lines))S.lines=[];
   if(!Array.isArray(S.teams)){S.teams=defTeams();S.satAdded=true}
   if(!S.satAdded){if(!S.teams.some(x=>x.id==='sat'))S.teams.push(defTeams().find(x=>x.id==='sat'));S.satAdded=true}
   teamFilter();
@@ -445,7 +460,9 @@ function render(){
   const X=s=>(P(s)-T0)/DAY*dw;
   geo={dw,X,T0,tw};
   // header
-  const hy=S.years.map(y=>{const l=X(y+'-01-01'),w=X((y+1)+'-01-01')-l;return`<i class="s" style="left:${l}px;width:${w}px"><em>${y}</em></i>`}).join('');
+  let hy=S.years.map(y=>{const l=X(y+'-01-01'),w=X((y+1)+'-01-01')-l;return`<i class="s" style="left:${l}px;width:${w}px"><em>${y}</em></i>`}).join('');
+  const LN=(S.lines||[]).filter(x=>x.d>=Y0+'-01-01'&&x.d<=Y1+'-12-31');
+  hy+=LN.map(x=>`<b class="vlab" data-line="${esc(x.id)}" style="--c:${esc(x.c)};left:${X(x.d)+dw}px" title="${esc(x.name)} · ${esc(nice(x.d))}">${esc(x.name)} · ${esc(short(x.d))}</b>`).join('');
   let hm='';for(const y of S.years)for(let m=0;m<12;m++){const a=Date.UTC(y,m,1),b=Date.UTC(y,m+1,1),l=(a-T0)/DAY*dw,w=(b-a)/DAY*dw;hm+=`<i class="s" style="left:${l}px;width:${w}px"><em>${dw*30>60?MON[m]:MON[m][0]}</em></i>`}
   if(S.zoom!=='day')for(const h of S.holidays)if(h.d>=Y0+'-01-01'&&h.d<=Y1+'-12-31')hm+=`<b class="hm" style="left:${X(h.d)+dw/2}px" title="${esc(nice(h.d))}${h.name?' · '+esc(h.name):''}"></b>`;
   let h3='';
@@ -457,6 +474,7 @@ function render(){
   let lines='';for(const y of S.years)for(let m=0;m<12;m++)lines+=`<div class="ml${m?'':' yr'}" style="left:${X(F(Date.UTC(y,m,1)))}px"></div>`;
   if(todayStr>=Y0+'-01-01'&&todayStr<=Y1+'-12-31')lines+=`<div class="td" style="left:${X(todayStr)+dw/2}px" title="Today"></div>`;
   for(const h of S.holidays)if(h.d>=Y0+'-01-01'&&h.d<=Y1+'-12-31')lines+=`<div class="hd2" style="left:${X(h.d)}px;width:${Math.max(dw,2)}px"></div>`;
+  lines+=LN.map(x=>`<div class="vl" style="--c:${esc(x.c)};left:${X(x.d)+dw-1}px"></div>`).join('');
   let wkbg='';
   if(dw>=8){const sat=(6-new Date(T0).getUTCDay()+7)%7;wkbg=`background:linear-gradient(90deg,var(--wk) 0 ${2*dw}px,transparent ${2*dw}px) ${sat*dw}px 0/${7*dw}px 100% repeat-x;`}
   let paths='';
@@ -465,11 +483,11 @@ function render(){
     const path=sx>=ex+14?`M${ex} ${y1}H${ex+7}V${y2}H${sx-1}`:`M${ex} ${y1}H${ex+7}V${y1+(y2>y1?ROW/2:-ROW/2)}H${sx-10}V${y2}H${sx-1}`;
     paths+=`<path class="${bad?'bad':''}" d="${path}" marker-end="url(#${bad?'ab':'ah'})"/>`}
   const body=R.map(({t,d,w})=>{
-    const k=kids(t.id).length,sp=span(t),h=hrs(t),pr=Math.round(k?prog(t):t.progress),bad=conflict(t);
+    const k=kids(t.id).length,sp=span(t),h=hrs(t),pr=Math.round(k?prog(t):t.progress),bad=conflict(t),lt=lateOf(t);
     const l=X(sp.s),wd=Math.max(dw,(diff(sp.s,sp.e)+1)*dw);
     let bar;
-    if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
-    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
+    if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
+    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${lt?'&#10;Ends after '+esc(lt.name)+' ('+esc(nice(lt.d))+')':''}${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
     return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
@@ -482,7 +500,7 @@ function render(){
   $('#auto').checked=S.auto;
   if(document.activeElement!==$('#pname'))$('#pname').value=S.name;
   $('#sample').hidden=!S.sample;
-  stats();workload();holList();
+  stats();workload();holList();lineList();
   $('#plansBtn').textContent=PL.list.length>1?`My plans (${PL.list.length})`:'My plans';
 }
 function stats(){
@@ -491,8 +509,8 @@ function stats(){
   let s='9999',e='0000';for(const t of roots){const x=span(t);if(x.s<s)s=x.s;if(x.e>e)e=x.e}
   const lv=S.tasks.filter(t=>!kids(t.id).length),lh=lv.reduce((a,t)=>a+(+t.hours||0),0);
   const done=lh?lv.reduce((a,t)=>a+(+t.hours||0)*t.progress,0)/lh:(lv.length?lv.reduce((a,t)=>a+t.progress,0)/lv.length:0);
-  const bad=S.tasks.filter(conflict).length,ms=S.tasks.filter(t=>t.ms||t.endMs).length;
-  const it=[[S.tasks.length,'tasks'+(ms?` · ${ms} milestone${ms>1?'s':''}`:'')],[fmtH(tot)+' h','estimated'],[roots.length?`${short(s)} – ${short(e)}`:'–',roots.length?`${diff(s,e)+1} days`:'no dates yet'],[Math.round(done)+'%','complete'],[bad,'date conflicts',bad?'bad':'']];
+  const late=S.tasks.filter(t=>!kids(t.id).length&&lateOf(t)).length,bad=S.tasks.filter(conflict).length,ms=S.tasks.filter(t=>t.ms||t.endMs).length;
+  const it=[[S.tasks.length,'tasks'+(ms?` · ${ms} milestone${ms>1?'s':''}`:'')],[fmtH(tot)+' h','estimated'],[roots.length?`${short(s)} – ${short(e)}`:'–',roots.length?`${diff(s,e)+1} days`:'no dates yet'],[Math.round(done)+'%','complete'],[bad,'date conflicts',bad?'bad':'']];if((S.lines||[]).some(x=>x.w))it.push([late,'past a deadline',late?'late':''])
   $('#stats').innerHTML=it.map(([b,l,c])=>`<div class="${c||''}"><b>${esc(b)}</b><span>${esc(l)}</span></div>`).join('');
 }
 function workload(){
@@ -589,6 +607,7 @@ async function delTask(id){
 const chart=$('#chart'),tip=$('#tip');
 chart.addEventListener('click',e=>{
   if(dragJustEnded)return;
+  if(e.target.closest('[data-line]')){openLines();return}
   const dd=e.target.closest('[data-day]');if(dd){toggleHol(dd.dataset.day);return}
   const a=e.target.closest('[data-act]'),row=e.target.closest('.row');
   if(a){const act=a.dataset.act;if(act==='new')return openForm(null);const t=byId(row.dataset.id);
@@ -666,6 +685,20 @@ $('#efrm').addEventListener('click',e=>{const c=e.target.closest('[data-eff]');i
 $('#e-cancel').onclick=()=>$('#edlg').close();
 $('#efrm').addEventListener('submit',e=>{e.preventDefault();const eff=Math.round(+$('#e-eff').value);if(!(eff>=1&&eff<=100))return $('#e-err').textContent='Enter a percentage from 1 to 100.';
   const T=effTargets();if(!T.length){$('#edlg').close();return}snap();T.forEach(t=>{t.effort=eff;t.autoH=true});if($('#e-scope').value==='all')S.defEff=eff;$('#edlg').close();changed();toast(`Hours recalculated at ${eff}% for ${T.length} task${T.length>1?'s':''}`)});
+
+/* ---------- deadlines ---------- */
+const lateOf=t=>{if(kids(t.id).length)return null;const e=span(t).e;let r=null;for(const x of (S.lines||[]))if(x.w&&e>x.d&&(!r||x.d<r.d))r=x;return r};
+function lineList(){const L=[...(S.lines||[])].sort((a,b)=>a.d<b.d?-1:1);
+  $('#l-list').innerHTML=L.length?L.map(x=>{const n=S.tasks.filter(t=>!kids(t.id).length&&span(t).e>x.d).length;return`<div class="r"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(x.c)};margin-right:6px"></i>${esc(nice(x.d))}</span><span>${esc(x.name)}${x.w?` <small style="color:var(--mut)">· ${n} task${n===1?'':'s'} end later</small>`:''}</span><button type="button" data-ldel="${esc(x.id)}" aria-label="Remove deadline ${esc(x.name)}">×</button></div>`}).join(''):'<div class="r" style="grid-template-columns:1fr"><span>No deadlines yet.</span></div>';
+  $('#dlBtn').textContent=L.length?`Deadlines (${L.length})`:'Deadlines'}
+const openLines=()=>{lineList();$('#l-err').textContent='';if(!$('#l-d').value){let e='0000';for(const t of S.tasks){const x=span(t).e;if(x>e)e=x}$('#l-d').value=e!=='0000'?e:S.years[0]+'-12-31'}$('#ldlg').showModal()};
+$('#dlBtn').onclick=openLines;
+$('#l-close').onclick=()=>$('#ldlg').close();
+$('#lfrm').addEventListener('submit',e=>{e.preventDefault();const d=$('#l-d').value,n=$('#l-n').value.trim()||'Deadline';
+  if(!d||d<MINY+'-01-01'||d>MAXY+'-12-31')return $('#l-err').textContent=`Choose a date between ${MINY} and ${MAXY}.`;
+  snap();S.lines=S.lines||[];S.lines.push({id:newId(),d,name:n,c:$('#l-c').value,w:$('#l-w').checked});$('#l-err').textContent='';$('#l-n').value='';changed();lineList();
+  const y=+d.slice(0,4);if(y<=MAXY)ensureYears();toast(`${n} added on ${nice(d)}`)});
+$('#l-list').addEventListener('click',e=>{const b=e.target.closest('[data-ldel]');if(!b)return;snap();S.lines=S.lines.filter(x=>x.id!==b.dataset.ldel);changed();lineList()});
 
 /* ---------- holidays ---------- */
 const ES=y=>{const gf={2027:'03-26',2028:'04-14',2029:'03-30',2030:'04-19'}[y];return[['01-01',"New Year's Day"],['01-06','Epiphany'],[gf,'Good Friday'],['05-01','Labour Day'],['08-15','Assumption'],['10-12','National Day of Spain'],['11-01',"All Saints' Day"],['12-06','Constitution Day'],['12-08','Immaculate Conception'],['12-25','Christmas Day']].map(([d,n])=>({d:y+'-'+d,name:n}))};
@@ -754,6 +787,7 @@ $('#imp').onchange=async e=>{
     writeNow();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
       tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
+    S.lines=Array.isArray(d.lines)?d.lines.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)).map(x=>({id:String(x.id||newId()),d:x.d,name:String(x.name||'Deadline'),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#c92a2a',w:x.w!==false})):[];
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
     const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
     S.id=newId();hist=[];fut=[];changed();toast(`Imported “${S.name}” as a new plan`)}
