@@ -704,7 +704,7 @@ function lineList(){const L=[...(S.lines||[])].sort((a,b)=>a.d<b.d?-1:1);
   $('#dlBtn').textContent=L.length?`Deadlines (${L.length})`:'Deadlines'}
 const openLines=()=>{lineList();if(!$('#l-sw').innerHTML)$('#l-sw').innerHTML=swatches('lcol','#c92a2a','l-cc');$('#l-err').textContent='';if(!$('#l-d').value){let e='0000';for(const t of S.tasks){const x=span(t).e;if(x>e)e=x}$('#l-d').value=e!=='0000'?e:S.years[0]+'-12-31'}$('#ldlg').showModal()};
 $('#dlBtn').onclick=openLines;
-$('#l-close').onclick=()=>$('#ldlg').close();
+$('#l-close').onclick=()=>{if($('#l-n').value.trim()&&$('#l-d').value){$('#lfrm').requestSubmit();if($('#l-err').textContent)return}$('#ldlg').close()};
 $('#lfrm').addEventListener('submit',e=>{e.preventDefault();const d=$('#l-d').value,n=$('#l-n').value.trim()||'Deadline';
   if(!d||d<MINY+'-01-01'||d>MAXY+'-12-31')return $('#l-err').textContent=`Choose a date between ${MINY} and ${MAXY}.`;
   snap();S.lines=S.lines||[];S.lines.push({id:newId(),d,name:n,c:pickedColor('lcol','l-cc'),w:$('#l-w').checked});$('#l-err').textContent='';$('#l-n').value='';changed();lineList();
