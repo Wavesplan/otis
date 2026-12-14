@@ -1,0 +1,11 @@
+# Gantt planner
+
+A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or use the GitHub Pages link of this repository.
+
+- Tasks and subtasks with title, estimated resources, hours, start and end dates
+- Zoom by year, week or day; add years up to 2030
+- Drag bars to reschedule, dependencies with arrows, milestones, progress
+- Holidays (including Spain national holidays 2027–2030) left out of working days
+- Workload by resource, export to JSON/CSV and import JSON
+
+Plans are saved in the browser you use (localStorage). To move a plan to another computer, use **Export / import → Download JSON** and then **Import JSON file** on the other computer.
