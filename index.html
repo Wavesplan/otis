@@ -89,7 +89,8 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 .hl2 .r span:first-child{color:var(--mut)}
 .hl2 button{border:0;background:none;color:var(--mut);font-size:18px;height:34px;border-radius:4px}
 .hl2 button:hover{color:var(--bad);background:var(--zone)}
-.fg.hadd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:end}
+.fg.hadd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) auto;}
+#lfrm.fg.hadd{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:end}
 @media(max-width:640px){.fg.hadd{grid-template-columns:minmax(0,1fr)}}
 .bg .vl{position:absolute;top:0;bottom:0;border-left:3px solid var(--c);z-index:1}
 .hr b.vlab{position:absolute;top:2px;z-index:2;transform:translateX(-100%);background:var(--c);color:#fff;font-size:11px;font-weight:600;padding:2px 6px;border-radius:3px 0 0 3px;white-space:nowrap;cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis}
@@ -161,6 +162,10 @@ dialog h2{font-size:24px;margin-bottom:14px}
 .sw input{position:absolute;opacity:0;width:1px;height:1px}
 .sw span{display:block;width:32px;height:32px;border-radius:50%;background:var(--c);border:3px solid transparent;box-shadow:0 0 0 1px var(--line);cursor:pointer}
 .sw input:checked+span{border-color:var(--bg);box-shadow:0 0 0 2px var(--c)}
+.sw .cu{position:relative}
+.sw .cu span{background:conic-gradient(#c92a2a,#f08c00,#74b816,#1098ad,#1240e0,#9c36b5,#c92a2a)}
+.sw .cu input:checked+span{background:var(--c)}
+.sw .cu input[type=color]{position:absolute;inset:0;opacity:0;width:32px;height:32px;cursor:pointer;border:0;padding:0}
 .sw input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
 .deps{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 8px;display:grid}
 .fg .deps label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);font-weight:400;min-height:34px}
@@ -329,7 +334,8 @@ dialog h2{font-size:24px;margin-bottom:14px}
 <div class="fa"><button type="button" class="btn" id="e-cancel">Cancel</button><button type="submit" class="btn pri">Recalculate hours</button></div></form></dialog>
 <dialog id="ldlg"><div class="cf"><h2>Deadlines</h2>
 <p style="color:var(--mut);margin:0;font-size:14px">A deadline is drawn as a vertical line at the end of its date, across the whole chart. Tasks that end after a deadline with the warning on get an orange outline.</p>
-<form id="lfrm" class="fg hadd" novalidate style="margin-top:12px"><label>Date<input type="date" id="l-d" min="2027-01-01" max="2030-12-31"></label><label>Name<input id="l-n" maxlength="40" placeholder="e.g. Project end" autocomplete="off"></label><label>Colour<select id="l-c"><option value="#c92a2a">Red</option><option value="#e8590c">Orange</option><option value="#1240e0">Blue</option><option value="#2b2f36">Black</option></select></label><button class="btn pri" type="submit">Add</button></form>
+<form id="lfrm" class="fg hadd" novalidate style="margin-top:12px"><label>Date<input type="date" id="l-d" min="2027-01-01" max="2030-12-31"></label><label>Name<input id="l-n" maxlength="40" placeholder="e.g. Project end" autocomplete="off"></label><button class="btn pri" type="submit">Add</button></form>
+<div style="font-size:13px;font-weight:500;color:var(--mut);margin:4px 0 6px">Colour</div><div class="sw" id="l-sw"></div>
 <label class="chk" style="font-size:14px"><input type="checkbox" id="l-w" checked> Warn about tasks that end after this date</label>
 <div class="err" id="l-err" role="alert"></div>
 <div class="hl2" id="l-list"></div>
@@ -350,7 +356,11 @@ dialog h2{font-size:24px;margin-bottom:14px}
 const MINY=2027,MAXY=2030,ROW=40,DAY=864e5;
 const ZOOM={year:0,week:13,day:32};
 const fitDw=()=>{const lw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lw'))||400;return Math.max(1.2,($('#chart').clientWidth-lw-4)/365)};
-const COLORS=['#1240e0','#0f8b8d','#e8590c','#c2255c','#6741d9','#5c677d'];
+const COLORS=['#1240e0','#1098ad','#0f8b8d','#2f9e44','#74b816','#f08c00','#e8590c','#c92a2a','#c2255c','#9c36b5','#6741d9','#5c677d','#212529'];
+const CNAMES=['Cobalt','Cyan','Teal','Green','Lime','Amber','Orange','Red','Raspberry','Purple','Violet','Slate','Black'];
+const isHex=c=>/^#[0-9a-f]{6}$/i.test(c);
+const swatches=(name,cur,customId)=>{const inList=COLORS.includes(cur);return COLORS.map((c,i)=>`<label style="--c:${c}" title="${CNAMES[i]}"><input type="radio" name="${name}" value="${c}"${c===cur?' checked':''} aria-label="${CNAMES[i]}"><span></span></label>`).join('')+`<label class="cu" title="Any colour"><input type="radio" name="${name}" value="custom"${inList?'':' checked'} aria-label="Custom colour"><span style="--c:${inList?'#888888':esc(cur)}"></span><input type="color" id="${customId}" value="${inList?'#888888':esc(cur)}" aria-label="Pick any colour"></label>`};
+const pickedColor=(name,customId)=>{const r=document.querySelector(`[name=${name}]:checked`);if(!r)return COLORS[0];return r.value==='custom'?$('#'+customId).value:r.value};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const P=s=>{const[a,b,c]=s.split('-').map(Number);return Date.UTC(a,b-1,c)};
@@ -370,7 +380,7 @@ const isoW=t=>{const d=new Date(t),wd=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCD
 const todayStr=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
 
 const sample=()=>{
-  const T=(id,parent,title,res,hours,start,end,progress,deps=[],color=0,ms=false)=>({id,parent,title,res,hours,start,end,progress,deps,color:COLORS[color],ms,notes:'',collapsed:false});
+  const T=(id,parent,title,res,hours,start,end,progress,deps=[],color=0,ms=false)=>({id,parent,title,res,hours,start,end,progress,deps,color:['#1240e0','#0f8b8d','#e8590c','#c2255c','#6741d9'][color],ms,notes:'',collapsed:false});
   return {name:'Product launch 2027',years:[2027],zoom:'year',auto:true,sample:true,seq:20,at:0,tasks:[
     T('t1',null,'Research and planning','',0,'2027-01-04','2027-02-26',0),
     T('t2','t1','Market study','Analyst',120,'2027-01-04','2027-01-29',100),
@@ -546,7 +556,7 @@ function openForm(t,parent=null){
   const cand=S.tasks.filter(c=>c.id!==me&&!bad.has(c.id)&&!anc.includes(c.id)&&!(t&&dependsOn(c.id,t.id)));
   $('#f-deps').innerHTML=cand.length?cand.map(c=>`<label><input type="checkbox" value="${c.id}"${t&&t.deps.includes(c.id)?' checked':''}> <em>${esc(w[c.id])}</em> ${esc(c.title)}</label>`).join(''):'<div class="none">No other tasks to link yet.</div>';
   const col=t?t.color:(pv?pv.color:COLORS[kids(null).length%COLORS.length]);
-  $('#f-color').innerHTML=COLORS.map((c,i)=>`<label style="--c:${c}"><input type="radio" name="col" value="${c}"${c===col?' checked':''} aria-label="Colour ${i+1}"><span></span></label>`).join('');
+  $('#f-color').innerHTML=swatches('col',col,'f-cc');
   $('#f-del').hidden=!t;$('#f-err').textContent='';
   const mine=new Set(t?(t.teams||[]):(pv?(pv.teams||[]):[]));
   $('#f-teams').innerHTML=[...new Set(S.teams.map(x=>x.dept))].map(d=>`<div class="dg"><b>${esc(d)}</b>${S.teams.filter(x=>x.dept===d).map(x=>`<button type="button" data-team="${esc(x.id)}" aria-pressed="${mine.has(x.id)}" style="--c:${esc(x.color)}"><i></i>${esc(x.name)}</button>`).join('')}${S.teams.filter(x=>x.dept===d).length>1?`<button type="button" class="all" data-dept="${esc(d)}">All ${esc(d)}</button>`:''}</div>`).join('')||'<div class="hint">No teams yet. Add them with the Teams button.</div>';
@@ -584,7 +594,7 @@ $('#frm').addEventListener('submit',e=>{
   }
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
-  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:(document.querySelector('[name=col]:checked')||{}).value||COLORS[0],notes:$('#f-notes').value,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
+  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:pickedColor('col','f-cc'),notes:$('#f-notes').value,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
   if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
@@ -686,17 +696,18 @@ $('#e-cancel').onclick=()=>$('#edlg').close();
 $('#efrm').addEventListener('submit',e=>{e.preventDefault();const eff=Math.round(+$('#e-eff').value);if(!(eff>=1&&eff<=100))return $('#e-err').textContent='Enter a percentage from 1 to 100.';
   const T=effTargets();if(!T.length){$('#edlg').close();return}snap();T.forEach(t=>{t.effort=eff;t.autoH=true});if($('#e-scope').value==='all')S.defEff=eff;$('#edlg').close();changed();toast(`Hours recalculated at ${eff}% for ${T.length} task${T.length>1?'s':''}`)});
 
+document.addEventListener('input',e=>{if(e.target.type==='color'&&e.target.closest('.cu')){const l=e.target.closest('.cu');l.querySelector('input[type=radio]').checked=true;l.querySelector('span').style.setProperty('--c',e.target.value)}});
 /* ---------- deadlines ---------- */
 const lateOf=t=>{if(kids(t.id).length)return null;const e=span(t).e;let r=null;for(const x of (S.lines||[]))if(x.w&&e>x.d&&(!r||x.d<r.d))r=x;return r};
 function lineList(){const L=[...(S.lines||[])].sort((a,b)=>a.d<b.d?-1:1);
   $('#l-list').innerHTML=L.length?L.map(x=>{const n=S.tasks.filter(t=>!kids(t.id).length&&span(t).e>x.d).length;return`<div class="r"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(x.c)};margin-right:6px"></i>${esc(nice(x.d))}</span><span>${esc(x.name)}${x.w?` <small style="color:var(--mut)">· ${n} task${n===1?'':'s'} end later</small>`:''}</span><button type="button" data-ldel="${esc(x.id)}" aria-label="Remove deadline ${esc(x.name)}">×</button></div>`}).join(''):'<div class="r" style="grid-template-columns:1fr"><span>No deadlines yet.</span></div>';
   $('#dlBtn').textContent=L.length?`Deadlines (${L.length})`:'Deadlines'}
-const openLines=()=>{lineList();$('#l-err').textContent='';if(!$('#l-d').value){let e='0000';for(const t of S.tasks){const x=span(t).e;if(x>e)e=x}$('#l-d').value=e!=='0000'?e:S.years[0]+'-12-31'}$('#ldlg').showModal()};
+const openLines=()=>{lineList();if(!$('#l-sw').innerHTML)$('#l-sw').innerHTML=swatches('lcol','#c92a2a','l-cc');$('#l-err').textContent='';if(!$('#l-d').value){let e='0000';for(const t of S.tasks){const x=span(t).e;if(x>e)e=x}$('#l-d').value=e!=='0000'?e:S.years[0]+'-12-31'}$('#ldlg').showModal()};
 $('#dlBtn').onclick=openLines;
 $('#l-close').onclick=()=>$('#ldlg').close();
 $('#lfrm').addEventListener('submit',e=>{e.preventDefault();const d=$('#l-d').value,n=$('#l-n').value.trim()||'Deadline';
   if(!d||d<MINY+'-01-01'||d>MAXY+'-12-31')return $('#l-err').textContent=`Choose a date between ${MINY} and ${MAXY}.`;
-  snap();S.lines=S.lines||[];S.lines.push({id:newId(),d,name:n,c:$('#l-c').value,w:$('#l-w').checked});$('#l-err').textContent='';$('#l-n').value='';changed();lineList();
+  snap();S.lines=S.lines||[];S.lines.push({id:newId(),d,name:n,c:pickedColor('lcol','l-cc'),w:$('#l-w').checked});$('#l-err').textContent='';$('#l-n').value='';changed();lineList();
   const y=+d.slice(0,4);if(y<=MAXY)ensureYears();toast(`${n} added on ${nice(d)}`)});
 $('#l-list').addEventListener('click',e=>{const b=e.target.closest('[data-ldel]');if(!b)return;snap();S.lines=S.lines.filter(x=>x.id!==b.dataset.ldel);changed();lineList()});
 
@@ -785,7 +796,7 @@ $('#imp').onchange=async e=>{
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
     writeNow();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
     S.lines=Array.isArray(d.lines)?d.lines.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)).map(x=>({id:String(x.id||newId()),d:x.d,name:String(x.name||'Deadline'),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#c92a2a',w:x.w!==false})):[];
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
