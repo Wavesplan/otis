@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gantt planner</title>
-<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, mark holidays, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
+<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, mark holidays, set effective time per task, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -146,9 +146,16 @@ dialog h2{font-size:24px;margin-bottom:14px}
 .sw input:checked+span{border-color:var(--bg);box-shadow:0 0 0 2px var(--c)}
 .sw input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
 .deps{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 8px;display:grid}
-.deps label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);font-weight:400;min-height:34px}
+.fg .deps label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);font-weight:400;min-height:34px}
 .deps em{color:var(--mut);font-style:normal}
 .deps .none{color:var(--mut);font-size:13px;padding:6px 0}
+.eff{display:grid;gap:6px}.eff>label:first-child{font-size:13px;font-weight:500;color:var(--mut)}
+.effrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fg .effrow input{width:84px!important}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:0 12px;min-height:36px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.eff .chk{color:var(--ink);font-size:14px;font-weight:400}
 .err{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
 .fa{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
 .note{background:var(--zone);border-radius:6px;padding:8px 10px;font-size:13px;color:var(--mut)}
@@ -183,6 +190,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
     <button class="btn" id="yrPlus" type="button" title="Add the next year">+ Year</button>
   </div>
   <label class="chk" title="When a task moves later, push the tasks that depend on it"><input type="checkbox" id="auto"> Auto-shift dependents</label>
+  <button class="btn" id="effBtn" type="button">Effective time</button>
   <button class="btn" id="holBtn" type="button">Holidays</button>
   <button class="btn" id="goStart" type="button">Go to first task</button>
   <span class="sp"></span>
@@ -213,6 +221,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
         <li>Drag a bar to move it, drag its edges to change start or end.</li>
         <li>Parent tasks take their dates, hours and progress from their subtasks.</li>
         <li>Dependencies draw arrows; a red arrow means a task starts before the one it waits for ends.</li>
+        <li>Hours = working days × 8 h × effective time %. Set the % per task in its form, or for many tasks at once with <b>Effective time</b>; hours then update when dates or holidays change.</li>
         <li>Holidays are shaded red and are left out of working days and the suggested hours. In Day view, click a day in the header to mark or unmark it.</li>
         <li>Shortcuts: <kbd>N</kbd> new task, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo.</li>
       </ul>
@@ -227,6 +236,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <label class="full">Title<input id="f-title" required maxlength="120" autocomplete="off"></label>
       <label>Estimated resources<input id="f-res" placeholder="e.g. Designer, Developer" maxlength="120" autocomplete="off"></label>
       <label>Duration (hours)<input id="f-hours" type="number" min="0" step="0.5" inputmode="decimal"></label>
+      <div class="full eff"><label for="f-eff">Effective time (% of an 8 h working day spent on this task)</label><div class="effrow"><input id="f-eff" type="number" min="1" max="100" step="1" inputmode="numeric"><span>%</span><div class="chips" id="f-chips"></div></div><label class="chk"><input type="checkbox" id="f-auto"> Calculate hours from working days and effective time</label></div>
       <label>Start<input id="f-start" type="date" min="2027-01-01" max="2030-12-31"></label>
       <label>End<input id="f-end" type="date" min="2027-01-01" max="2030-12-31"></label>
       <div class="hint full" id="f-hint"></div>
@@ -247,6 +257,13 @@ dialog h2{font-size:24px;margin-bottom:14px}
   </form>
 </dialog>
 
+<dialog id="edlg"><form class="cf" id="efrm" novalidate><h2>Effective time</h2>
+<p style="color:var(--mut);margin:0 0 14px;font-size:14px">Share of each 8 h working day really spent on the work. Hours = working days × 8 h × this %. Holidays and weekends are already left out.</p>
+<div class="fg"><div class="full eff"><label for="e-eff">Effective time</label><div class="effrow"><input id="e-eff" type="number" min="1" max="100" step="1" inputmode="numeric"><span>%</span><div class="chips" id="e-chips"></div></div></div>
+<label class="full">Apply to<select id="e-scope"></select></label></div>
+<p class="hint" id="e-prev" style="margin:12px 0 0"></p>
+<div class="err" id="e-err" role="alert"></div>
+<div class="fa"><button type="button" class="btn" id="e-cancel">Cancel</button><button type="submit" class="btn pri">Recalculate hours</button></div></form></dialog>
 <dialog id="hdlg"><div class="cf"><h2>Holidays</h2>
 <p class="sub" style="color:var(--mut);margin:0 0 12px;font-size:14px">Days nobody works. They are shaded on the chart and left out of working days and suggested hours.</p>
 <form id="hfrm" class="fg hadd" novalidate><label>Date<input type="date" id="h-d" min="2027-01-01" max="2030-12-31"></label><label>Name (optional)<input id="h-n" maxlength="60" placeholder="e.g. Company day off" autocomplete="off"></label><button class="btn pri" type="submit">Add</button></form>
@@ -319,7 +336,10 @@ const wbsMap=()=>{const m={};const walk=(p,pre)=>kids(p).forEach((t,i)=>{const w
 
 /* ---------- history & saving ---------- */
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut=[]};
-const changed=()=>{S.sample=false;S.at=Date.now();render();save()};
+const HPD=8,EFFS=[10,20,30,40,50,75,100];
+const calcH=(s,e,eff)=>Math.round(workdays(s,e)*HPD*eff/100*10)/10;
+const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=calcH(t.start,t.end,t.effort||100)};
+const changed=()=>{S.sample=false;S.at=Date.now();recalc();render();save()};
 const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{const j=JSON.stringify(S);try{localStorage.setItem('gantt.v1',j)}catch(e){}if(dbRef&&dbReady){dbRef.set({data:j,at:S.at}).then(()=>setSync('Saved to your account')).catch(()=>setSync('Saved in this browser only'))}},500)};
 const setSync=t=>$('#sync').textContent=t;
 const undo=()=>{if(!hist.length)return;fut.push(JSON.stringify(S));S=JSON.parse(hist.pop());S.at=Date.now();render();save()};
@@ -366,8 +386,8 @@ function render(){
     const l=X(sp.s),wd=Math.max(dw,(diff(sp.s,sp.e)+1)*dw);
     let bar;
     if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
-    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${t.res?' · '+esc(t.res):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+6}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small></span>`;
-    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span></span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
+    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+6}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small></span>`;
+    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span></span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
   $('#in').innerHTML=head+`<div class="bd" id="bd" style="min-height:${H}px"><div class="bg" style="width:${tw}px;height:${H}px;${wkbg}">${lines}</div><svg id="deps" width="${tw}" height="${H}"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7b8399" stroke="none"/></marker><marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#d4342c" stroke="none"/></marker></defs>${paths}</svg>${body}${empty}</div>`;
@@ -398,7 +418,7 @@ function workload(){
 }
 
 /* ---------- form ---------- */
-let editing=null,hoursTouched=false;
+let editing=null;
 function openForm(t,parent=null){
   editing=t?t.id:null;const k=t?kids(t.id).length:0;
   $('#fTitle').textContent=t?'Edit task':(parent?'New subtask':'New task');
@@ -408,8 +428,8 @@ function openForm(t,parent=null){
   $('#f-start').value=t?span(t).s:st;$('#f-end').value=t?span(t).e:add(st,13);
   $('#f-prog').value=t?t.progress:0;$('#f-pv').textContent=$('#f-prog').value+'%';
   $('#f-ms').checked=!!(t&&t.ms);$('#f-notes').value=t?t.notes||'':'';
-  hoursTouched=!!(t&&t.hours);
-  ['#f-hours','#f-start','#f-end','#f-prog','#f-ms'].forEach(s=>$(s).disabled=!!k);
+  $('#f-eff').value=t?(t.effort||100):(S.defEff||100);$('#f-auto').checked=t?!!t.autoH:true;
+  ['#f-hours','#f-start','#f-end','#f-prog','#f-ms','#f-eff','#f-auto'].forEach(s=>$(s).disabled=!!k);
   $('#f-roll').hidden=!k;
   // parent options
   const bad=new Set(t?[t.id,...desc(t.id).map(x=>x.id)]:[]),w=wbsMap();
@@ -432,12 +452,13 @@ function hint(){
   if(!$('#f-roll').hidden){$('#f-hint').textContent='';return}
   $('#f-end').disabled=false;
   if(!s||!e||e<s){$('#f-hint').textContent='';return}
-  const wd=workdays(s,e),h=wd*8,hc=holIn(s,e);
-  $('#f-hint').innerHTML=`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} ≈ ${h} h at 8 h/day <button type="button" id="useH">Use ${h} h</button>`;
-  if(!hoursTouched)$('#f-hours').placeholder=h;
+  const eff=Math.min(100,Math.max(1,+$('#f-eff').value||100)),wd=workdays(s,e),h=calcH(s,e,eff),hc=holIn(s,e),auto=$('#f-auto').checked;
+  $('#f-chips').innerHTML=EFFS.map(v=>`<button type="button" data-eff="${v}" aria-pressed="${v===eff}">${v}%</button>`).join('');
+  $('#f-hint').innerHTML=`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} × ${HPD} h × ${eff}% = <b>${fmtH(h)} h</b>${auto?'':` <button type="button" id="useH">Use ${fmtH(h)} h</button>`}`;
+  $('#f-hours').readOnly=auto;if(auto)$('#f-hours').value=h;
 }
-$('#frm').addEventListener('input',e=>{if(e.target.id==='f-hours')hoursTouched=true;if(['f-start','f-end','f-ms'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
-$('#frm').addEventListener('click',e=>{if(e.target.id==='useH'){$('#f-hours').value=workdays($('#f-start').value,$('#f-end').value)*8;hoursTouched=true}});
+$('#frm').addEventListener('input',e=>{if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
+$('#frm').addEventListener('click',e=>{if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
 $('#f-cancel').onclick=()=>$('#dlg').close();
 $('#f-del').onclick=()=>{const id=editing;$('#dlg').close();delTask(id)};
@@ -445,7 +466,7 @@ $('#frm').addEventListener('submit',e=>{
   e.preventDefault();
   const t=editing&&byId(editing),k=t?kids(t.id).length:0;
   const title=$('#f-title').value.trim(),ms=$('#f-ms').checked,s=$('#f-start').value;let en=ms?s:$('#f-end').value;
-  const hRaw=$('#f-hours').value,h=hRaw===''?(ms?0:(+$('#f-hours').placeholder||0)):+hRaw;
+  const eff=Math.min(100,Math.max(1,Math.round(+$('#f-eff').value||100))),autoH=$('#f-auto').checked&&!ms,hRaw=$('#f-hours').value,h=autoH?calcH(s,en,eff):(hRaw===''?0:+hRaw);
   const err=m=>{$('#f-err').textContent=m};
   if(!title)return err('Give the task a title.');
   if(!k){
@@ -457,7 +478,7 @@ $('#frm').addEventListener('submit',e=>{
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
   Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),color:(document.querySelector('[name=col]:checked')||{}).value||COLORS[0],notes:$('#f-notes').value});
-  if(!k)Object.assign(o,{start:s,end:en,hours:h,progress:+$('#f-prog').value,ms});
+  if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
   if(S.auto)resolve();
@@ -541,6 +562,21 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('click',e=>{if(!e.target.closest('#exp'))$('#exp').open=false});
 
+/* ---------- effective time (bulk) ---------- */
+const effTargets=()=>{const sc=$('#e-scope').value,pool=sc==='all'?S.tasks:desc(sc);return pool.filter(t=>!t.ms&&!kids(t.id).length)};
+function effPrev(){
+  const eff=Math.min(100,Math.max(1,+$('#e-eff').value||100)),T=effTargets(),before=T.reduce((a,t)=>a+(+t.hours||0),0),after=T.reduce((a,t)=>a+calcH(t.start,t.end,eff),0);
+  $('#e-chips').innerHTML=EFFS.map(v=>`<button type="button" data-eff="${v}" aria-pressed="${v===eff}">${v}%</button>`).join('');
+  $('#e-prev').innerHTML=T.length?`${T.length} task${T.length>1?'s':''}: ${fmtH(before)} h now → <b>${fmtH(after)} h</b> at ${eff}%. Their hours will then follow their dates automatically.`:'No tasks with dates to recalculate here.';
+}
+$('#effBtn').onclick=()=>{const w=wbsMap(),opts=[];const walk=(p,d)=>kids(p).forEach(c=>{if(kids(c.id).length){opts.push(`<option value="${c.id}">${'  '.repeat(d)}Subtasks of ${esc(w[c.id])} ${esc(c.title)}</option>`);walk(c.id,d+1)}});walk(null,0);
+  $('#e-scope').innerHTML='<option value="all">All tasks</option>'+opts.join('');$('#e-eff').value=S.defEff||100;$('#e-err').textContent='';effPrev();$('#edlg').showModal()};
+$('#efrm').addEventListener('input',effPrev);
+$('#efrm').addEventListener('click',e=>{const c=e.target.closest('[data-eff]');if(c){$('#e-eff').value=c.dataset.eff;effPrev()}});
+$('#e-cancel').onclick=()=>$('#edlg').close();
+$('#efrm').addEventListener('submit',e=>{e.preventDefault();const eff=Math.round(+$('#e-eff').value);if(!(eff>=1&&eff<=100))return $('#e-err').textContent='Enter a percentage from 1 to 100.';
+  const T=effTargets();if(!T.length){$('#edlg').close();return}snap();T.forEach(t=>{t.effort=eff;t.autoH=true});if($('#e-scope').value==='all')S.defEff=eff;$('#edlg').close();changed();toast(`Hours recalculated at ${eff}% for ${T.length} task${T.length>1?'s':''}`)});
+
 /* ---------- holidays ---------- */
 const ES=y=>{const gf={2027:'03-26',2028:'04-14',2029:'03-30',2030:'04-19'}[y];return[['01-01',"New Year's Day"],['01-06','Epiphany'],[gf,'Good Friday'],['05-01','Labour Day'],['08-15','Assumption'],['10-12','National Day of Spain'],['11-01',"All Saints' Day"],['12-06','Constitution Day'],['12-08','Immaculate Conception'],['12-25','Christmas Day']].map(([d,n])=>({d:y+'-'+d,name:n}))};
 const sortHol=()=>S.holidays.sort((a,b)=>a.d<b.d?-1:1);
@@ -562,8 +598,8 @@ $('#h-clear').onclick=async()=>{if(!S.holidays.length)return;$('#hdlg').close();
 /* ---------- export / import ---------- */
 function csv(){
   const w=wbsMap(),q=v=>`"${String(v).replace(/"/g,'""')}"`;
-  const R=[['WBS','Task','Resources','Hours','Start','End','Progress %','Depends on','Milestone','Notes']];
-  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),t.ms?'yes':'',t.notes||'']);walk(t.id)});walk(null);
+  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Milestone','Notes']];
+  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),t.ms?'yes':'',t.notes||'']);walk(t.id)});walk(null);
   return R.map(r=>r.map(q).join(',')).join('\r\n');
 }
 const copy=async(txt,what)=>{$('#exp').open=false;try{await navigator.clipboard.writeText(txt);toast(what+' copied to the clipboard')}catch(e){toast('Copying was blocked by the browser')}};
@@ -579,7 +615,7 @@ $('#imp').onchange=async e=>{
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
     snap();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed}))};
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
     const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
     changed();toast(`Imported ${S.tasks.length} tasks`)}
