@@ -5,6 +5,7 @@ A simple Gantt chart planner for 2027–2030. Open `index.html` in a browser, or
 ![Desktop view](desktop.png)
 
 - Tasks and subtasks with title, estimated resources, hours, start and end dates
+- Teams grouped by department (ENG: Electrical, Mechanical, HID; MFG: Factory), one or several per task, with a team filter and hours by team
 - Zoom by year, week or day; add years up to 2030
 - Drag bars to reschedule, dependencies with arrows, progress
 - Milestones on a date, or pinned to the end of a task (they move with it)

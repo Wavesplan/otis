@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gantt planner</title>
-<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays, set effective time per task, keep several separate plans, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
+<meta name="claude:search" content="A simple Gantt chart planner for 2027 to 2030. Add tasks and subtasks with title, estimated resources, hours, start and end dates, and they are drawn as bars on a timeline you can zoom by month, week or day. Drag bars to reschedule, link dependencies, add milestones on dates or at the end of tasks, mark holidays, set effective time per task, keep several separate plans, assign tasks to teams such as ENG electrical, mechanical, HID and MFG factory, track progress and milestones, and see workload per resource. Similar to a lightweight project schedule or MS Project timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -128,7 +128,7 @@ details.menu .pop button:hover,details.menu .pop label:hover{background:var(--zo
 .empty button{margin-top:10px}
 #tip{position:fixed;z-index:50;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:4px;pointer-events:none;display:none}
 
-.lower{padding:28px max(16px,calc((100vw - 1400px)/2)) 40px;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px}
+.lower{padding:28px max(16px,calc((100vw - 1400px)/2)) 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:32px}
 .lower h2{font-size:22px;margin-bottom:4px}
 .lower p.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
 .wl{display:grid;gap:8px}
@@ -171,6 +171,25 @@ dialog h2{font-size:24px;margin-bottom:14px}
 .em{display:grid;gap:6px}
 .ems{position:absolute;top:11px;width:18px;height:18px;transform:rotate(45deg);background:var(--c);border:2px solid var(--bg);border-radius:2px;z-index:3;pointer-events:none}
 .bl .mk{color:var(--ink);font-weight:600}
+.tg2{display:inline-flex;gap:3px;flex:none;margin-left:4px}
+.tag{font-size:11px;font-weight:600;line-height:1;padding:3px 5px;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--bg));border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.teams{display:grid;gap:8px}
+.teams .dg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.teams .dg>b{font-size:12px;color:var(--mut);min-width:40px}
+.teams .dg button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:0 12px;min-height:36px;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.teams .dg button i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.teams .dg button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+.teams .dg button[aria-pressed=true] i{background:#fff}
+.teams .dg button.all{border-style:dashed;color:var(--mut)}
+#tf{min-height:40px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--bg);font-size:15px;max-width:200px}
+.tm{display:grid;gap:6px;margin:12px 0}
+.tm .r{display:grid;grid-template-columns:80px minmax(0,1fr) 70px 44px 36px;gap:6px;align-items:center}
+.tm input{min-height:40px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--bg);font-size:16px;width:100%}
+.tm input[type=color]{padding:2px;width:44px}
+.tm .r>button{border:0;background:none;font-size:18px;color:var(--mut);height:36px}
+.tm .r>button:hover{color:var(--bad)}
+.tm .h{font-size:12px;color:var(--mut)}
+.wl .dept{font-size:13px;font-weight:600;color:var(--mut);margin-top:6px}
 .err{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
 .fa{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
 .note{background:var(--zone);border-radius:6px;padding:8px 10px;font-size:13px;color:var(--mut)}
@@ -197,6 +216,8 @@ dialog h2{font-size:24px;margin-bottom:14px}
   <button class="btn" id="undo" type="button" title="Undo (Ctrl+Z)">Undo</button>
   <button class="btn" id="redo" type="button" title="Redo (Ctrl+Shift+Z)">Redo</button>
   <input id="q" type="search" placeholder="Search tasks or resources" aria-label="Search tasks">
+  <select id="tf" aria-label="Show tasks of team"></select>
+  <button class="btn" id="teamBtn" type="button">Teams</button>
   <div class="seg" role="group" aria-label="Zoom">
     <button type="button" data-z="year" title="Fit a whole year on screen">Year</button><button type="button" data-z="week">Week</button><button type="button" data-z="day">Day</button>
   </div>
@@ -225,6 +246,11 @@ dialog h2{font-size:24px;margin-bottom:14px}
   <div id="chart"><div id="in"></div></div>
   <section class="lower">
     <div>
+      <h2>Hours by team</h2>
+      <p class="sub">Hours of the tasks assigned to each team. A task shared by several teams is split equally between them.</p>
+      <div class="wl" id="wlt"></div>
+    </div>
+    <div>
       <h2>Workload by resource</h2>
       <p class="sub">Hours of every task each resource is named on. Separate several resources with commas.</p>
       <div class="wl" id="wl"></div>
@@ -237,6 +263,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
         <li>Parent tasks take their dates, hours and progress from their subtasks.</li>
         <li>Dependencies draw arrows; a red arrow means a task starts before the one it waits for ends.</li>
         <li>Hours = working days × 8 h × effective time %. Set the % per task in its form, or for many tasks at once with <b>Effective time</b>; hours then update when dates or holidays change.</li>
+        <li>Teams: assign each task to one or several teams in its form; filter the chart by team or department with the menu next to the search box. Edit the list with <b>Teams</b>.</li>
         <li>Milestones: tick <b>Milestone</b> for a single date, or <b>Milestone at the end of this task</b> to pin a diamond to a task's end date that moves with it.</li>
         <li>Holidays are shaded red and are left out of working days and the suggested hours. In Day view, click a day in the header to mark or unmark it.</li>
         <li>Shortcuts: <kbd>N</kbd> new task, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redo.</li>
@@ -259,6 +286,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <div class="note full" id="f-roll" hidden>This task has subtasks, so its dates, hours and progress are calculated from them.</div>
       <label>Parent task<select id="f-parent"></select></label>
       <label>Progress <span id="f-pv">0%</span><input id="f-prog" type="range" min="0" max="100" step="5"></label>
+      <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Teams (pick one or several)</div><div class="teams" id="f-teams"></div></div>
       <label class="full">Depends on (finishes before this starts)<div class="deps" id="f-deps"></div></label>
       <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Colour</div><div class="sw" id="f-color"></div></div>
       <label class="chk full" style="color:var(--ink);font-size:14px"><input type="checkbox" id="f-ms"> Milestone (a single date, drawn as a diamond)</label>
@@ -279,6 +307,12 @@ dialog h2{font-size:24px;margin-bottom:14px}
 <div class="fa" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn pri" id="p-new">+ New empty plan</button><button type="button" class="btn" id="p-dup">Duplicate current plan</button></div>
 <div class="plist" id="p-list"></div>
 <div class="fa"><button type="button" class="btn" id="p-close">Close</button></div></div></dialog>
+<dialog id="tdlg"><form class="cf" id="tfrm" novalidate><h2>Teams</h2>
+<p style="color:var(--mut);margin:0;font-size:14px">Teams are grouped by department. The short code is shown on each task. Removing a team takes it off every task in this plan.</p>
+<div class="tm" id="t-list"></div>
+<button type="button" class="btn" id="t-add">+ Add team</button>
+<div class="err" id="t-err" role="alert"></div>
+<div class="fa"><button type="button" class="btn" id="t-cancel">Cancel</button><button type="submit" class="btn pri">Save teams</button></div></form></dialog>
 <dialog id="edlg"><form class="cf" id="efrm" novalidate><h2>Effective time</h2>
 <p style="color:var(--mut);margin:0 0 14px;font-size:14px">Share of each 8 h working day really spent on the work. Hours = working days × 8 h × this %. Holidays and weekends are already left out.</p>
 <div class="fg"><div class="full eff"><label for="e-eff">Effective time</label><div class="effrow"><input id="e-eff" type="number" min="1" max="100" step="1" inputmode="numeric"><span>%</span><div class="chips" id="e-chips"></div></div></div>
@@ -364,6 +398,15 @@ const shift=(t,n)=>{const k=kids(t.id);if(k.length)k.forEach(c=>shift(c,n));else
 const conflict=t=>t.deps.some(d=>{const p=byId(d);return p&&span(t).s<=span(p).e});
 const ensureYears=()=>{let m=S.years[S.years.length-1];for(const t of S.tasks){const y=+span(t).e.slice(0,4);if(y>m)m=y}while(S.years[S.years.length-1]<Math.min(m,MAXY))S.years.push(S.years[S.years.length-1]+1)};
 const resolve=()=>{for(let i=0;i<60;i++){let ch=false;for(const t of S.tasks){if(!t.deps.length)continue;const sp=span(t);let me='0000';for(const d of t.deps){const p=byId(d);if(p){const e=span(p).e;if(e>me)me=e}}if(me!=='0000'&&sp.s<=me){const n=diff(sp.s,me)+1;if(span(t).e>=MAXY+'-12-31'||add(sp.e,n)>MAXY+'-12-31'){toast('Some dependent tasks could not move past 2030');return}shift(t,n);ch=true}}if(!ch)return}};
+const defTeams=()=>[{id:'ele',dept:'ENG',name:'Electrical',code:'ELE',color:'#d9480f'},{id:'mec',dept:'ENG',name:'Mechanical',code:'MEC',color:'#1971c2'},{id:'hid',dept:'ENG',name:'HID',code:'HID',color:'#7048e8'},{id:'mfg',dept:'MFG',name:'Factory',code:'MFG',color:'#0c8599'}];
+const teamOf=id=>(S.teams||[]).find(x=>x.id===id);
+const teamNames=t=>(t.teams||[]).map(teamOf).filter(Boolean).map(x=>x.dept+' '+x.name).join(', ');
+const tags=t=>{const own=new Set(t.teams||[]),L=[];for(const d of [...new Set(S.teams.map(x=>x.dept))]){const T=S.teams.filter(x=>x.dept===d),m=T.filter(x=>own.has(x.id));if(T.length>1&&m.length===T.length)L.push({code:d,color:'var(--ink)',t:'All '+d});else m.forEach(x=>L.push({code:x.code,color:x.color,t:x.dept+' · '+x.name}))}
+  if(!L.length)return'';const sh=L.length>3?L.slice(0,2):L,more=L.length-sh.length;
+  return`<span class="tg2" title="${esc(teamNames(t))}">${sh.map(x=>`<span class="tag" style="--c:${x.color.startsWith('var')?x.color:esc(x.color)}">${esc(x.code)}</span>`).join('')}${more?`<span class="tag" style="--c:var(--mut)">+${more}</span>`:''}</span>`};
+function teamFilter(){const sel=$('#tf'),v=sel.value,depts=[...new Set(S.teams.map(x=>x.dept))];
+  sel.innerHTML='<option value="">All teams</option>'+depts.map(d=>`<optgroup label="${esc(d)}"><option value="dept:${esc(d)}">All ${esc(d)}</option>${S.teams.filter(x=>x.dept===d).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('');
+  sel.value=[...sel.options].some(o=>o.value===v)?v:''}
 const wbsMap=()=>{const m={};const walk=(p,pre)=>kids(p).forEach((t,i)=>{const w=pre+(i+1);m[t.id]=w;walk(t.id,w+'.')});walk(null,'');return m};
 
 /* ---------- history & saving ---------- */
@@ -386,12 +429,15 @@ let geo={};
 function rows(){
   const q=$('#q').value.trim().toLowerCase(),wbs=wbsMap(),out=[];
   let show=null;
-  if(q){show=new Set();for(const t of S.tasks)if((t.title+' '+t.res).toLowerCase().includes(q)){show.add(t.id);ancestors(t).forEach(a=>show.add(a))}}
-  const walk=(p,d)=>kids(p).forEach(t=>{if(show&&!show.has(t.id))return;out.push({t,d,w:wbs[t.id]});if(!t.collapsed||q)walk(t.id,d+1)});
+  const tf=$('#tf').value,tm=tf?(tf.startsWith('dept:')?new Set(S.teams.filter(x=>x.dept===tf.slice(5)).map(x=>x.id)):new Set([tf])):null;
+  if(q||tm){show=new Set();for(const t of S.tasks){const okQ=!q||(t.title+' '+t.res+' '+teamNames(t)).toLowerCase().includes(q),okT=!tm||(t.teams||[]).some(x=>tm.has(x));if(okQ&&okT){show.add(t.id);ancestors(t).forEach(a=>show.add(a))}}}
+  const walk=(p,d)=>kids(p).forEach(t=>{if(show&&!show.has(t.id))return;out.push({t,d,w:wbs[t.id]});if(!t.collapsed||q||tm)walk(t.id,d+1)});
   walk(null,0);return out;
 }
 function render(){
   if(!Array.isArray(S.holidays))S.holidays=[];
+  if(!Array.isArray(S.teams))S.teams=defTeams();
+  teamFilter();
   ensureYears();
   const dw=S.zoom==='year'?fitDw():ZOOM[S.zoom],Y0=S.years[0],Y1=S.years[S.years.length-1],T0=Date.UTC(Y0,0,1),N=(Date.UTC(Y1+1,0,1)-T0)/DAY,tw=Math.round(N*dw);
   const X=s=>(P(s)-T0)/DAY*dw;
@@ -421,8 +467,8 @@ function render(){
     const l=X(sp.s),wd=Math.max(dw,(diff(sp.s,sp.e)+1)*dw);
     let bar;
     if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
-    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
-    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span></span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
+    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
+    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
   $('#in').innerHTML=head+`<div class="bd" id="bd" style="min-height:${H}px"><div class="bg" style="width:${tw}px;height:${H}px;${wkbg}">${lines}</div><svg id="deps" width="${tw}" height="${H}"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7b8399" stroke="none"/></marker><marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#d4342c" stroke="none"/></marker></defs>${paths}</svg>${body}${empty}</div>`;
@@ -448,6 +494,9 @@ function stats(){
   $('#stats').innerHTML=it.map(([b,l,c])=>`<div class="${c||''}"><b>${esc(b)}</b><span>${esc(l)}</span></div>`).join('');
 }
 function workload(){
+  {const m={};for(const t of S.tasks){if(kids(t.id).length)continue;const ts=(t.teams||[]).filter(id=>S.teams.some(x=>x.id===id));if(!ts.length)continue;for(const id of ts)m[id]=(m[id]||0)+(+t.hours||0)/ts.length}
+   const mx=Math.max(1,...Object.values(m)),depts=[...new Set(S.teams.map(x=>x.dept))];
+   $('#wlt').innerHTML=Object.keys(m).length?depts.map(dp=>{const T=S.teams.filter(x=>x.dept===dp),tot=T.reduce((a,x)=>a+(m[x.id]||0),0);return`<div class="dept">${esc(dp)} · ${fmtH(tot)} h</div>`+T.map(x=>`<div class="r"><span>${esc(x.name)}</span><div class="t"><i style="width:${(m[x.id]||0)/mx*100}%;background:${esc(x.color)}"></i></div><b>${fmtH(m[x.id]||0)} h</b></div>`).join('')}).join(''):'<p class="sub">Assign teams to tasks to see the hours of each team.</p>'}
   const m={};for(const t of S.tasks){if(kids(t.id).length)continue;for(const r of (t.res||'').split(',').map(x=>x.trim()).filter(Boolean)){m[r]=m[r]||{h:0,n:0};m[r].h+=+t.hours||0;m[r].n++}}
   const L=Object.entries(m).sort((a,b)=>b[1].h-a[1].h),mx=Math.max(1,...L.map(x=>x[1].h));
   $('#wl').innerHTML=L.length?L.map(([r,v])=>`<div class="r"><span title="${esc(r)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r)}</span><div class="t"><i style="width:${v.h/mx*100}%"></i></div><b>${fmtH(v.h)} h</b></div>`).join(''):'<p class="sub">Add resources to tasks to see who carries the most hours.</p>';
@@ -479,6 +528,8 @@ function openForm(t,parent=null){
   const col=t?t.color:(pv?pv.color:COLORS[kids(null).length%COLORS.length]);
   $('#f-color').innerHTML=COLORS.map((c,i)=>`<label style="--c:${c}"><input type="radio" name="col" value="${c}"${c===col?' checked':''} aria-label="Colour ${i+1}"><span></span></label>`).join('');
   $('#f-del').hidden=!t;$('#f-err').textContent='';
+  const mine=new Set(t?(t.teams||[]):(pv?(pv.teams||[]):[]));
+  $('#f-teams').innerHTML=[...new Set(S.teams.map(x=>x.dept))].map(d=>`<div class="dg"><b>${esc(d)}</b>${S.teams.filter(x=>x.dept===d).map(x=>`<button type="button" data-team="${esc(x.id)}" aria-pressed="${mine.has(x.id)}" style="--c:${esc(x.color)}"><i></i>${esc(x.name)}</button>`).join('')}${S.teams.filter(x=>x.dept===d).length>1?`<button type="button" class="all" data-dept="${esc(d)}">All ${esc(d)}</button>`:''}</div>`).join('')||'<div class="hint">No teams yet. Add them with the Teams button.</div>';
   hint();
   $('#dlg').showModal();$('#f-title').focus();
 }
@@ -494,7 +545,7 @@ function hint(){
   $('#f-hours').readOnly=auto;if(auto)$('#f-hours').value=h;
 }
 $('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
-$('#frm').addEventListener('click',e=>{if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
+$('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
 $('#f-cancel').onclick=()=>$('#dlg').close();
 $('#f-del').onclick=()=>{const id=editing;$('#dlg').close();delTask(id)};
@@ -513,7 +564,7 @@ $('#frm').addEventListener('submit',e=>{
   }
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
-  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),color:(document.querySelector('[name=col]:checked')||{}).value||COLORS[0],notes:$('#f-notes').value,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
+  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:(document.querySelector('[name=col]:checked')||{}).value||COLORS[0],notes:$('#f-notes').value,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
   if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
@@ -582,6 +633,7 @@ chart.addEventListener('pointerup',endDrag);chart.addEventListener('pointercance
 $('#addTask').onclick=()=>openForm(null);
 $('#undo').onclick=undo;$('#redo').onclick=redo;
 $('#q').addEventListener('input',render);
+$('#tf').addEventListener('change',render);
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{const c=chart,fr=(c.scrollLeft)/(geo.dw||1);S.zoom=b.dataset.z;render();c.scrollLeft=fr*geo.dw;save()});
 $('#yrPlus').onclick=()=>{const y=S.years[S.years.length-1];if(y>=MAXY)return;snap();S.years.push(y+1);changed();chart.scrollLeft=geo.X((y+1)+'-01-01')-40};
 $('#yrMinus').onclick=()=>{const y=S.years[S.years.length-1];if(S.years.length<2)return;if(S.tasks.some(t=>span(t).e>=y+'-01-01'))return toast(`Move or delete the tasks in ${y} first`);snap();S.years.pop();changed()};
@@ -599,14 +651,14 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{if(!e.target.closest('#exp'))$('#exp').open=false});
 
 /* ---------- effective time (bulk) ---------- */
-const effTargets=()=>{const sc=$('#e-scope').value,pool=sc==='all'?S.tasks:desc(sc);return pool.filter(t=>!t.ms&&!kids(t.id).length)};
+const effTargets=()=>{const sc=$('#e-scope').value,pool=sc==='all'?S.tasks:sc.startsWith('team:')?S.tasks.filter(t=>(t.teams||[]).includes(sc.slice(5))):desc(sc);return pool.filter(t=>!t.ms&&!kids(t.id).length)};
 function effPrev(){
   const eff=Math.min(100,Math.max(1,+$('#e-eff').value||100)),T=effTargets(),before=T.reduce((a,t)=>a+(+t.hours||0),0),after=T.reduce((a,t)=>a+calcH(t.start,t.end,eff),0);
   $('#e-chips').innerHTML=EFFS.map(v=>`<button type="button" data-eff="${v}" aria-pressed="${v===eff}">${v}%</button>`).join('');
   $('#e-prev').innerHTML=T.length?`${T.length} task${T.length>1?'s':''}: ${fmtH(before)} h now → <b>${fmtH(after)} h</b> at ${eff}%. Their hours will then follow their dates automatically.`:'No tasks with dates to recalculate here.';
 }
 $('#effBtn').onclick=()=>{const w=wbsMap(),opts=[];const walk=(p,d)=>kids(p).forEach(c=>{if(kids(c.id).length){opts.push(`<option value="${c.id}">${'  '.repeat(d)}Subtasks of ${esc(w[c.id])} ${esc(c.title)}</option>`);walk(c.id,d+1)}});walk(null,0);
-  $('#e-scope').innerHTML='<option value="all">All tasks</option>'+opts.join('');$('#e-eff').value=S.defEff||100;$('#e-err').textContent='';effPrev();$('#edlg').showModal()};
+  $('#e-scope').innerHTML='<option value="all">All tasks</option>'+S.teams.map(x=>`<option value="team:${esc(x.id)}">Tasks of ${esc(x.dept)} · ${esc(x.name)}</option>`).join('')+opts.join('');$('#e-eff').value=S.defEff||100;$('#e-err').textContent='';effPrev();$('#edlg').showModal()};
 $('#efrm').addEventListener('input',effPrev);
 $('#efrm').addEventListener('click',e=>{const c=e.target.closest('[data-eff]');if(c){$('#e-eff').value=c.dataset.eff;effPrev()}});
 $('#e-cancel').onclick=()=>$('#edlg').close();
@@ -631,8 +683,21 @@ $('#h-list').addEventListener('click',e=>{const b=e.target.closest('[data-hd]');
 $('#h-es').onclick=()=>{snap();const have=new Set(S.holidays.map(h=>h.d));let n=0;for(let y=MINY;y<=MAXY;y++)for(const h of ES(y))if(!have.has(h.d)){S.holidays.push(h);n++}sortHol();changed();holList();toast(n?`Added ${n} holidays`:'They are already in the list')};
 $('#h-clear').onclick=async()=>{if(!S.holidays.length)return;$('#hdlg').close();if(await ask('Remove all holidays?',`All ${S.holidays.length} holidays will be removed. You can undo this.`,'Remove all')){snap();S.holidays=[];changed()}};
 
+/* ---------- teams ---------- */
+let tDraft=[];
+const tRow=x=>`<div class="r" data-tid="${esc(x.id)}"><input value="${esc(x.dept)}" aria-label="Department" data-f="dept" maxlength="12"><input value="${esc(x.name)}" aria-label="Team name" data-f="name" maxlength="30"><input value="${esc(x.code)}" aria-label="Short code" data-f="code" maxlength="4"><input type="color" value="${esc(x.color)}" aria-label="Colour" data-f="color"><button type="button" data-tdel aria-label="Remove team">×</button></div>`;
+const tPaint=()=>{$('#t-list').innerHTML='<div class="r h"><span>Department</span><span>Team</span><span>Code</span><span>Colour</span><span></span></div>'+tDraft.map(tRow).join('')};
+const tRead=()=>{tDraft=[...document.querySelectorAll('#t-list [data-tid]')].map(r=>{const g=f=>r.querySelector(`[data-f=${f}]`).value.trim();return{id:r.dataset.tid,dept:g('dept').toUpperCase(),name:g('name'),code:(g('code')||g('name').slice(0,3)).toUpperCase(),color:g('color')}})};
+$('#teamBtn').onclick=()=>{tDraft=JSON.parse(JSON.stringify(S.teams));tPaint();$('#t-err').textContent='';$('#tdlg').showModal()};
+$('#t-add').onclick=()=>{tRead();const last=tDraft[tDraft.length-1];tDraft.push({id:'tm'+Date.now().toString(36),dept:last?last.dept:'ENG',name:'',code:'',color:COLORS[tDraft.length%COLORS.length]});tPaint();const r=$('#t-list').lastElementChild;r.querySelector('[data-f=name]').focus()};
+$('#t-list').addEventListener('click',e=>{const b=e.target.closest('[data-tdel]');if(b){tRead();tDraft=tDraft.filter(x=>x.id!==b.parentNode.dataset.tid);tPaint()}});
+$('#t-cancel').onclick=()=>$('#tdlg').close();
+$('#tfrm').addEventListener('submit',e=>{e.preventDefault();tRead();
+  if(tDraft.some(x=>!x.name||!x.dept))return $('#t-err').textContent='Every team needs a department and a name.';
+  snap();S.teams=tDraft;const ids=new Set(S.teams.map(x=>x.id));S.tasks.forEach(t=>t.teams=(t.teams||[]).filter(id=>ids.has(id)));$('#tdlg').close();changed();toast('Teams saved')});
+
 /* ---------- plans ---------- */
-const blank=()=>({name:'Untitled plan',years:[MINY],zoom:'year',auto:true,sample:false,seq:0,at:Date.now(),tasks:[],holidays:JSON.parse(JSON.stringify(S.holidays||[])),defEff:S.defEff||100,id:newId()});
+const blank=()=>({name:'Untitled plan',years:[MINY],zoom:'year',auto:true,sample:false,seq:0,at:Date.now(),tasks:[],holidays:JSON.parse(JSON.stringify(S.holidays||[])),teams:JSON.parse(JSON.stringify(S.teams||defTeams())),defEff:S.defEff||100,id:newId()});
 function openPlan(id){if(id===S.id)return;writeNow();const p=loadPlan(id);if(!p)return toast('That plan could not be opened');S=p;PL.cur=id;lsSet('gantt.idx',JSON.stringify(PL));hist=[];fut=[];sel=null;$('#q').value='';render();setTimeout(()=>$('#goStart').click(),30)}
 function plansList(){
   const L=[...PL.list].sort((a,b)=>(b.at||0)-(a.at||0));
@@ -661,8 +726,8 @@ $('#p-list').addEventListener('click',e=>{const o=e.target.closest('[data-open]'
 /* ---------- export / import ---------- */
 function csv(){
   const w=wbsMap(),q=v=>`"${String(v).replace(/"/g,'""')}"`;
-  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Milestone','End milestone','Notes']];
-  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),t.ms?'yes':'',t.endMs?t.endMs+' ('+sp.e+')':'',t.notes||'']);walk(t.id)});walk(null);
+  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Teams','Milestone','End milestone','Notes']];
+  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),teamNames(t),t.ms?'yes':'',t.endMs?t.endMs+' ('+sp.e+')':'',t.notes||'']);walk(t.id)});walk(null);
   return R.map(r=>r.map(q).join(',')).join('\r\n');
 }
 const copy=async(txt,what)=>{$('#exp').open=false;try{await navigator.clipboard.writeText(txt);toast(what+' copied to the clipboard')}catch(e){toast('Copying was blocked by the browser')}};
@@ -678,7 +743,8 @@ $('#imp').onchange=async e=>{
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
     writeNow();S={name:String(d.name||'Imported plan'),years:[MINY],zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:COLORS.includes(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+    S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
     const ids=new Set(S.tasks.map(t=>t.id));S.tasks.forEach(t=>{if(!ids.has(t.parent))t.parent=null;t.deps=t.deps.filter(d=>ids.has(d))});
     S.id=newId();hist=[];fut=[];changed();toast(`Imported “${S.name}” as a new plan`)}
