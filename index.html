@@ -135,6 +135,12 @@ body.moving,body.moving *{cursor:grabbing!important}
 .bar.sum .pg{background:var(--ink)}
 .bar.ms{width:18px;height:18px;top:11px;border-radius:2px;transform:rotate(45deg);background:var(--c);overflow:visible}
 .bar.bad{outline:2px solid var(--bad);outline-offset:1px}
+.bar.hold{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 30%,var(--bg)) 0 5px,var(--bg) 5px 10px)}
+.bar.blk{outline:2px dashed var(--bad);outline-offset:1px}
+.bl .hld{color:var(--mut);font-size:12px}.bl .hld.b{color:var(--bad);font-weight:600}
+.ti .lk{flex:none;font-size:12px}
+#deps path.gate{stroke:#7048e8;stroke-dasharray:4 3;stroke-width:1.6}
+#deps path.gate.b{stroke:var(--bad)}
 .bar.drag{cursor:grabbing;opacity:.85;z-index:4}
 .bl{position:absolute;top:10px;font-size:12px;white-space:nowrap;color:var(--ink);pointer-events:none;z-index:2}
 .bl small{color:var(--mut);font-size:12px}
@@ -314,6 +320,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <ul class="tips">
         <li>Click a row or a bar to edit it; <b>+</b> on a row adds a subtask.</li>
         <li>Drag a bar to move it, drag its edges to change start or end.</li>
+        <li>Start milestone: in a task's form pick <b>Starts at milestone</b>. The task starts on that milestone's date and moves with it. Until the milestone is marked <b>reached</b>, the task is striped and on hold (🔒) and its progress stays at 0%; once the date passes without it, it shows as blocked.</li>
         <li>Reorder tasks: drag the <b>⋮⋮</b> handle left of a task up or down (it moves with its subtasks), or select a task and press Alt + ↑ / ↓.</li>
         <li>Parent tasks take their dates, hours and progress from their subtasks.</li>
         <li>Dependencies draw arrows; a red arrow means a task starts before the one it waits for ends.</li>
@@ -341,11 +348,14 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <div class="hint full" id="f-hint"></div>
       <div class="note full" id="f-roll" hidden>This task has subtasks, so its dates, hours and progress are calculated from them.</div>
       <label>Parent task<select id="f-parent"></select></label>
-      <label>Progress <span id="f-pv">0%</span><input id="f-prog" type="range" min="0" max="100" step="5"></label>
+      <label id="f-progw">Progress <span id="f-pv">0%</span><input id="f-prog" type="range" min="0" max="100" step="5"></label>
       <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Teams (pick one or several)</div><div class="teams" id="f-teams"></div></div>
+      <label class="full" id="f-gatew">Starts at milestone (it cannot start until the milestone is reached)<select id="f-gate"></select></label>
+      <div class="note full" id="f-holdn" hidden></div>
       <label class="full">Depends on (finishes before this starts)<div class="deps" id="f-deps"></div></label>
       <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Colour</div><div class="sw" id="f-color"></div></div>
       <label class="chk full" style="color:var(--ink);font-size:14px"><input type="checkbox" id="f-ms"> Milestone (a single date, drawn as a diamond)</label>
+      <label class="chk full" id="f-metw" style="color:var(--ink);font-size:14px"><input type="checkbox" id="f-met"> Milestone reached (tasks that start at it can begin)</label>
       <div class="full em" id="f-emw"><label class="chk" style="color:var(--ink);font-size:14px"><input type="checkbox" id="f-em"> Milestone at the end of this task (moves with it)</label><input id="f-emn" maxlength="60" placeholder="Milestone name, e.g. Draft delivered" autocomplete="off" aria-label="End milestone name" hidden></div>
       <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
     </div>
@@ -485,7 +495,16 @@ const calcH=(s,e,eff)=>Math.round(workdays(s,e)*HPD*eff/100*10)/10;
 const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=calcH(t.start,t.end,t.effort||100)};
 const moveTask=(id,tid,after)=>{const t=byId(id),o=byId(tid);if(!t||!o||t===o||t.parent!==o.parent)return false;snap();S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.splice(S.tasks.indexOf(o)+(after?1:0),0,t);return true};
 const nudge=(id,dir)=>{const t=byId(id);if(!t)return;const sb=kids(t.parent),i=sb.indexOf(t),o=sb[i+dir];if(o&&moveTask(id,o.id,dir>0)){sel=id;changed()}};
-const changed=()=>{S.sample=false;S.at=Date.now();recalc();render();save()};
+const isMs=g=>g&&g.ms&&!kids(g.id).length;
+const gateT=t=>{const g=t.gate&&byId(t.gate);return g&&(isMs(g)||g.endMs)?g:null};
+const gName=g=>isMs(g)?g.title:g.endMs;
+const gDate=g=>isMs(g)?g.start:add(span(g).e,1);
+const gMet=g=>isMs(g)?g.progress>=100:Math.round(kids(g.id).length?prog(g):g.progress)>=100;
+const holdOf=t=>{for(let x=t;x;x=x.parent&&byId(x.parent)){const g=gateT(x);if(g&&!gMet(g))return g}return null};
+const blocked=t=>{const g=holdOf(t);return g&&gDate(g)<=todayStr?g:null};
+const applyGates=()=>{let mvd=false;for(let i=0;i<30;i++){let ch=false;for(const t of S.tasks){const g=gateT(t);if(!g)continue;const d=gDate(g),sp=span(t);if(sp.s!==d){const n=diff(sp.s,d);if(add(sp.e,n)>MAXY+'-12-31'||d<MINY+'-01-01')continue;shift(t,n);ch=mvd=true}}if(!ch)break}
+  for(const t of S.tasks)if(!kids(t.id).length&&!t.ms&&t.progress&&holdOf(t))t.progress=0;return mvd};
+const changed=()=>{S.sample=false;S.at=Date.now();if(applyGates()&&S.auto){resolve();applyGates()}recalc();render();save()};
 const writeNow=()=>{clearTimeout(saveT);saveT=null;const j=JSON.stringify(S);lsSet('gantt.p.'+S.id,j);
   let e=PL.list.find(x=>x.id===S.id);if(!e){e={id:S.id};PL.list.push(e)}e.name=S.name;e.at=S.at||0;PL.cur=S.id;lsSet('gantt.idx',JSON.stringify(PL));
   if(dbObj&&dbReady&&!S.sample)dbObj.doc(dbPath+'/'+S.id).set({id:S.id,name:S.name,data:j,at:S.at||0}).then(()=>{e.synced=true;lsSet('gantt.idx',JSON.stringify(PL));setSync('Saved to your account')}).catch(()=>setSync('Saved in this browser only'))};
@@ -538,13 +557,16 @@ function render(){
     const ex=X(ps.e)+(p.ms?dw/2+9:dw),y1=idx[d]*ROW+ROW/2,sx=X(ts.s)+(r.t.ms?dw/2-9:0),y2=idx[r.t.id]*ROW+ROW/2,bad=ts.s<=ps.e;
     const path=sx>=ex+14?`M${ex} ${y1}H${ex+7}V${y2}H${sx-1}`:`M${ex} ${y1}H${ex+7}V${y1+(y2>y1?ROW/2:-ROW/2)}H${sx-10}V${y2}H${sx-1}`;
     paths+=`<path class="${bad?'bad':''}" d="${path}" marker-end="url(#${bad?'ab':'ah'})"/>`}
+  for(const r of R){const g=gateT(r.t);if(!g||!(g.id in idx))continue;const y1=idx[g.id]*ROW+ROW/2,y2=idx[r.t.id]*ROW+ROW/2,x1=isMs(g)?X(g.start)+dw/2:X(span(g).e)+dw,x2=X(span(r.t).s);
+    paths+=`<path class="gate${gMet(g)?'':(gDate(g)<=todayStr?' b':'')}" d="M${x1} ${y1+(y2>y1?9:-9)}V${y2}H${x2+(isMs(r.t)?dw/2-9:0)}"/>`}
   const body=R.map(({t,d,w})=>{
-    const k=kids(t.id).length,sp=span(t),h=hrs(t),pr=Math.round(k?prog(t):t.progress),bad=conflict(t),lt=lateOf(t);
+    const k=kids(t.id).length,sp=span(t),h=hrs(t),pr=Math.round(k?prog(t):t.progress),bad=conflict(t),lt=lateOf(t),hg=!t.ms||k?holdOf(t):null,bk=hg&&gDate(hg)<=todayStr;
+    const hl=hg?` <span class="hld${bk?' b':''}">🔒 ${bk?'Blocked':'On hold'} until ◆ ${esc(gName(hg))}</span>`:'';
     const l=X(sp.s),wd=Math.max(dw,(diff(sp.s,sp.e)+1)*dw);
     let bar;
-    if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}</small></span>`;
-    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${lt?'&#10;Ends after '+esc(lt.name)+' ('+esc(nice(lt.d))+')':''}${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
-    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><span class="grip" title="Drag to move up or down (or Alt + ↑ / ↓)" aria-hidden="true">⋮⋮</span><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
+    if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}${t.progress>=100?' · reached ✓':''}</small></span>`;
+    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}${lt?' late':''}${hg?' hold':''}${bk?' blk':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${hg?'&#10;'+(bk?'Blocked':'On hold')+': cannot start until '+esc(gName(hg))+' is reached':''}${lt?'&#10;Ends after '+esc(lt.name)+' ('+esc(nice(lt.d))+')':''}${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${hl}${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
+    return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><span class="grip" title="Drag to move up or down (or Alt + ↑ / ↓)" aria-hidden="true">⋮⋮</span><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${hg?`<span class="lk" title="${bk?'Blocked':'On hold'} until ${esc(gName(hg))} is reached">🔒</span>`:''}${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
   $('#in').innerHTML=head+`<div class="bd" id="bd" style="min-height:${H}px"><div class="bg" style="width:${tw}px;height:${H}px;${wkbg}">${lines}</div><svg id="deps" width="${tw}" height="${H}"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7b8399" stroke="none"/></marker><marker id="ab" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#d4342c" stroke="none"/></marker></defs>${paths}</svg>${body}${empty}</div>`;
@@ -601,6 +623,11 @@ function openForm(t,parent=null){
   const me=t?t.id:'__new',anc=t?ancestors(t):(parent?[parent,...ancestors(byId(parent))]:[]);
   const cand=S.tasks.filter(c=>c.id!==me&&!bad.has(c.id)&&!anc.includes(c.id)&&!(t&&dependsOn(c.id,t.id)));
   $('#f-deps').innerHTML=cand.length?cand.map(c=>`<label><input type="checkbox" value="${c.id}"${t&&t.deps.includes(c.id)?' checked':''}> <em>${esc(w[c.id])}</em> ${esc(c.title)}</label>`).join(''):'<div class="none">No other tasks to link yet.</div>';
+  const gc=S.tasks.filter(g=>(isMs(g)||(g.endMs&&!isMs(g)))&&g.id!==me&&!bad.has(g.id)&&!anc.includes(g.id));
+  $('#f-gate').innerHTML='<option value="">None</option>'+gc.map(g=>`<option value="${g.id}">◆ ${esc(gName(g))}${isMs(g)?'':' (end of '+esc(g.title)+')'} · ${esc(short(gDate(g)))}${gMet(g)?' · reached':''}</option>`).join('');
+  $('#f-gate').value=t&&gateT(t)&&gc.includes(gateT(t))?t.gate:'';$('#f-gatew').hidden=!gc.length;
+  $('#f-met').checked=!!(t&&t.ms&&t.progress>=100);
+  {const h=t&&!k&&!t.ms&&holdOf(t);$('#f-holdn').hidden=!h;if(h)$('#f-holdn').textContent=`On hold: this task cannot start until ◆ ${gName(h)} is reached, so its progress stays at 0%.`;$('#f-prog').disabled=!!k||!!h}
   const col=t?t.color:(pv?pv.color:COLORS[kids(null).length%COLORS.length]);
   $('#f-color').innerHTML=swatches('col',col,'f-cc');
   $('#f-del').hidden=!t;$('#f-mv').hidden=!t;if(t){const sb=kids(t.parent),i=sb.indexOf(t);$('#f-up').disabled=i<1;$('#f-dn').disabled=i>=sb.length-1}$('#f-err').textContent='';
@@ -611,15 +638,19 @@ function openForm(t,parent=null){
 }
 function hint(){
   const s=$('#f-start').value,e=$('#f-end').value;
-  if($('#f-ms').checked){$('#f-end').disabled=true;$('#f-hint').textContent='Milestones use the start date only.';return}
+  const ism=$('#f-ms').checked;$('#f-metw').hidden=!ism||!$('#f-roll').hidden;$('#f-progw').hidden=ism&&$('#f-roll').hidden;
+  const gg=$('#f-gate').value&&byId($('#f-gate').value);
+  if($('#f-roll').hidden)$('#f-start').disabled=!!gg;
+  if(ism){$('#f-end').disabled=true;if(!editing&&$('#f-auto').checked)$('#f-hours').value=0;$('#f-hint').textContent=gg?`Starts at ◆ ${gName(gg)}. Milestones use the start date only.`:'Milestones use the start date only.';return}
   if(!$('#f-roll').hidden){$('#f-hint').textContent='';return}
   $('#f-end').disabled=false;
   if(!s||!e||e<s){$('#f-hint').textContent='';return}
   const eff=Math.min(100,Math.max(1,+$('#f-eff').value||100)),wd=workdays(s,e),h=calcH(s,e,eff),hc=holIn(s,e),auto=$('#f-auto').checked;
   $('#f-chips').innerHTML=EFFS.map(v=>`<button type="button" data-eff="${v}" aria-pressed="${v===eff}">${v}%</button>`).join('');
-  $('#f-hint').innerHTML=`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} × ${HPD} h × ${eff}% = <b>${fmtH(h)} h</b>${auto?'':` <button type="button" id="useH">Use ${fmtH(h)} h</button>`}`;
+  $('#f-hint').innerHTML=(gg?`Starts at ◆ ${esc(gName(gg))} (${esc(nice(gDate(gg)))}). `:'')+`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} × ${HPD} h × ${eff}% = <b>${fmtH(h)} h</b>${auto?'':` <button type="button" id="useH">Use ${fmtH(h)} h</button>`}`;
   $('#f-hours').readOnly=auto;if(auto)$('#f-hours').value=h;
 }
+$('#f-gate').addEventListener('change',()=>{const g=$('#f-gate').value&&byId($('#f-gate').value);if(g&&$('#f-roll').hidden){const s=$('#f-start').value,e=$('#f-end').value,d=gDate(g);$('#f-start').value=d;if(s&&e)$('#f-end').value=add(d,Math.max(0,diff(s,e)))}hint()});
 $('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
 $('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
@@ -642,8 +673,8 @@ $('#frm').addEventListener('submit',e=>{
   }
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
-  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:pickedColor('col','f-cc'),notes:$('#f-notes').value,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
-  if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
+  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:pickedColor('col','f-cc'),notes:$('#f-notes').value,gate:$('#f-gate').value||'',endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
+  if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:ms?($('#f-met').checked?100:0):+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
   if(S.auto)resolve();
@@ -695,6 +726,7 @@ chart.addEventListener('pointerup',mvEnd);chart.addEventListener('pointercancel'
 chart.addEventListener('pointerdown',e=>{
   const b=e.target.closest('.bar');if(!b||e.button)return;
   const t=byId(b.dataset.id),mode=e.target.dataset.h||'m';
+  if(gateT(t)&&mode!=='r'){const g=gateT(t);toast(`“${t.title}” starts at ◆ ${gName(g)}. Move the milestone, or change it in the task form.`);e.preventDefault();return}
   drag={b,t,mode,x0:e.clientX,n:0,l:parseFloat(b.style.left),w:b.offsetWidth,sp:span(t),lbl:b.nextElementSibling};
   b.setPointerCapture(e.pointerId);e.preventDefault();
 });
@@ -792,6 +824,7 @@ function summary(){
     for(let x=P(sp.s),E=P(sp.e);x<=E;x+=DAY){const g=new Date(x).getUTCDay(),ds=F(x);if(!g||g>5||H.has(ds))continue;const q=ds.slice(0,4)+' Q'+(Math.floor((+ds.slice(5,7)-1)/3)+1);Q[q]=(Q[q]||0)+h/nd}}
   const QL=Object.entries(Q).sort((a,b)=>a[0]<b[0]?-1:1),qmx=Math.max(1,...QL.map(x=>x[1]));
   // attention
+  const blk=S.tasks.filter(t=>gateT(t)&&!gMet(gateT(t))),blkP=blk.filter(t=>gDate(gateT(t))<=todayStr);
   const conf=S.tasks.filter(conflict),late=leavesAll.filter(t=>lateOf(t)),noH=leavesAll.filter(t=>!t.ms&&!(+t.hours));
   const today=todayStr,overdue=leavesAll.filter(t=>span(t).e<today&&t.progress<100);
   const next=K.filter(k=>k.d>=today)[0];
@@ -803,6 +836,8 @@ function summary(){
   const qh=QL.length?`<div class="q">${QL.map(([q,h])=>`<div class="r"><span>${esc(q)}</span><div class="t"><i style="width:${h/qmx*100}%"></i></div><b>${fmtH(h)} h</b></div>`).join('')}</div>`:'<p class="ok">No hours yet.</p>';
   const at=[];
   if(conf.length)at.push(`<li><span class="bad">${conf.length} date conflict${conf.length>1?'s':''}</span>: ${conf.map(t=>esc(tn(t))).join(', ')} start${conf.length>1?'':'s'} before a task ${conf.length>1?'they depend':'it depends'} on ends.</li>`);
+  if(blkP.length)at.push(`<li><span class="bad">${blkP.length} task${blkP.length>1?'s':''} blocked</span> (start milestone date passed, not reached): ${blkP.map(t=>`${esc(tn(t))} (waits for ${esc(gName(gateT(t)))}, ${esc(short(gDate(gateT(t))))})`).join(', ')}.</li>`);
+  {const w2=blk.filter(t=>!blkP.includes(t));if(w2.length)at.push(`<li>${w2.length} task${w2.length>1?'s are':' is'} on hold until a milestone is reached: ${w2.map(t=>`${esc(tn(t))} (◆ ${esc(gName(gateT(t)))}, ${esc(short(gDate(gateT(t))))})`).join(', ')}.</li>`)}
   if(late.length)at.push(`<li><span class="bad">${late.length} task${late.length>1?'s':''} past a deadline</span>: ${late.map(t=>`${esc(tn(t))} (ends ${esc(short(span(t).e))}, after ${esc(lateOf(t).name)})`).join(', ')}.</li>`);
   if(overdue.length)at.push(`<li><span class="bad">${overdue.length} task${overdue.length>1?'s':''} overdue</span> (end date passed, not at 100%): ${overdue.map(t=>esc(tn(t))).join(', ')}.</li>`);
   if(noH.length)at.push(`<li>${noH.length} task${noH.length>1?'s have':' has'} no hours: ${noH.map(t=>esc(tn(t))).join(', ')}.</li>`);
