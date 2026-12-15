@@ -188,6 +188,20 @@ body.moving,body.moving *{cursor:grabbing!important}
 .psum .att .bad{color:var(--bad);font-weight:600}
 .psum .ok{color:var(--mut);font-size:14px;margin:0}
 .psum .tag{margin-right:3px}
+.psum table.fte td,.psum table.fte th{padding-left:10px;text-align:right}
+.psum table.fte td:first-child,.psum table.fte th:first-child{text-align:left;padding-left:0;white-space:normal;min-width:180px}
+.psum table.fte td b{font-weight:600}.psum table.fte td small{display:block;color:var(--mut);font-size:12px}
+.psum table.fte .dt{background:var(--zone)}
+.psum table.fte tr.ph td{font-weight:600;background:light-dark(#f7f8fb,#141a2c)}
+.psum table.fte tr.tot td{font-weight:600;border-top:2px solid var(--line)}
+.ftebox{display:grid;gap:6px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.ftebox .r{display:grid;grid-template-columns:minmax(0,1fr) 92px 80px;gap:10px;align-items:center;font-size:14px}
+.ftebox .r input{width:100%;text-align:right}
+.ftebox .r em{font-style:normal;color:var(--mut);text-align:right;white-space:nowrap}
+.ftebox .sum{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px}
+.ftebox .sum b{color:var(--ink)}.ftebox .sum .bad{color:var(--bad);font-weight:600}
+.ftebox .sum button{border:1px solid var(--line);background:var(--bg);border-radius:6px;min-height:32px;padding:0 10px;font-size:13px}
+.ftebox .none{font-size:13px;color:var(--mut)}
 .lower p.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
 .wl{display:grid;gap:8px}
 .wl .r{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:14px}
@@ -360,6 +374,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <label>Parent task<select id="f-parent"></select></label>
       <label id="f-progw">Progress <span id="f-pv">0%</span><input id="f-prog" type="range" min="0" max="100" step="5"></label>
       <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Teams (pick one or several)</div><div class="teams" id="f-teams"></div></div>
+      <div class="full" id="f-ftew"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Resources: FTEs per team (people working full time on it)</div><div class="ftebox" id="f-fte"></div></div>
       <label class="full" id="f-gatew">Starts at milestone (it cannot start until the milestone is reached)<select id="f-gate"></select></label>
       <div class="note full" id="f-holdn" hidden></div>
       <label class="full">Depends on (finishes before this starts)<div class="deps" id="f-deps"></div></label>
@@ -507,7 +522,13 @@ const wbsMap=()=>{const m={};const walk=(p,pre)=>kids(p).forEach((t,i)=>{const w
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut=[]};
 const HPD=8,EFFS=[10,20,30,40,50,75,100];
 const calcH=(s,e,eff)=>Math.round(workdays(s,e)*HPD*eff/100*10)/10;
-const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=calcH(t.start,t.end,t.effort||100)};
+const fteOf=t=>{const o={};for(const id of (t.teams||[]))if(teamOf(id)){const v=+((t.fte||{})[id])||0;if(v>0)o[id]=v}return o};
+const fteSum=t=>Object.values(fteOf(t)).reduce((a,b)=>a+b,0);
+const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
+const unitH=t=>calcH(t.start,t.end,t.effort||100);
+const teamHrs=t=>{const ts=(t.teams||[]).filter(id=>teamOf(id)),o={};if(!ts.length)return o;const h=+t.hours||0,f=fteOf(t),fs=fteSum(t);for(const id of ts)o[id]=fs?h*(f[id]||0)/fs:h/ts.length;return o};
+const fteMismatch=t=>{if(t.ms||kids(t.id).length)return null;const fs=fteSum(t);if(!fs)return null;const want=r1(unitH(t)*fs),h=+t.hours||0;return Math.abs(want-h)>0.05?{want,h}:null};
+const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=r1(calcH(t.start,t.end,t.effort||100)*(fteSum(t)||1))};
 const moveTask=(id,tid,after)=>{const t=byId(id),o=byId(tid);if(!t||!o||t===o||t.parent!==o.parent)return false;snap();S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.splice(S.tasks.indexOf(o)+(after?1:0),0,t);return true};
 const nudge=(id,dir)=>{const t=byId(id);if(!t)return;const sb=kids(t.parent),i=sb.indexOf(t),o=sb[i+dir];if(o&&moveTask(id,o.id,dir>0)){sel=id;changed()}};
 const isMs=g=>g&&g.ms&&!kids(g.id).length;
@@ -580,7 +601,7 @@ function render(){
     const l=X(sp.s),wd=Math.max(dw,(diff(sp.s,sp.e)+1)*dw);
     let bar;
     if(t.ms&&!k)bar=`<div class="bar ms${bad?' bad':''}${lt?' late':''}" data-id="${t.id}" style="--c:${t.color};left:${l+dw/2-9}px" title="${esc(t.title)} · ${nice(sp.s)}"></div><span class="bl" style="left:${l+dw/2+14}px">${esc(t.title)} <small>${short(sp.s)}${t.progress>=100?' · reached ✓':''}</small></span>`;
-    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}${lt?' late':''}${hg?' hold':''}${bk?' blk':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}&#10;Progress ${pr}%${hg?'&#10;'+(bk?'Blocked':'On hold')+': cannot start until '+esc(gName(hg))+' is reached':''}${lt?'&#10;Ends after '+esc(lt.name)+' ('+esc(nice(lt.d))+')':''}${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${hl}${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
+    else bar=`<div class="bar${k?' sum':''}${bad?' bad':''}${lt?' late':''}${hg?' hold':''}${bk?' blk':''}" data-id="${t.id}" style="--c:${t.color};left:${l}px;width:${wd}px" title="${esc(t.title)}&#10;${nice(sp.s)} – ${nice(sp.e)}&#10;${fmtH(h)} h${k?'':' · '+(t.effort||100)+'% effective'}${t.res?' · '+esc(t.res):''}${teamNames(t)?'&#10;Teams: '+esc(teamNames(t)):''}${!k&&fteSum(t)?'&#10;FTE: '+esc(Object.entries(fteOf(t)).map(([id,v])=>teamOf(id).code+' '+fmtH(v)).join(' · ')):''}&#10;Progress ${pr}%${hg?'&#10;'+(bk?'Blocked':'On hold')+': cannot start until '+esc(gName(hg))+' is reached':''}${lt?'&#10;Ends after '+esc(lt.name)+' ('+esc(nice(lt.d))+')':''}${bad?'&#10;Starts before a task it depends on ends':''}"><div class="pg" style="width:${pr}%"></div>${k?'':'<div class="h l" data-h="l"></div><div class="h r" data-h="r"></div>'}</div><span class="bl" style="left:${l+wd+(t.endMs?16:6)}px">${esc(t.title)} <small>${fmtH(h)} h · ${pr}%</small>${hl}${t.endMs?` <span class="mk">◆ ${esc(t.endMs)}</span> <small>${short(sp.e)}</small>`:''}</span>${t.endMs?`<div class="ems" style="--c:${k?'var(--ink)':t.color};left:${l+wd-9}px"></div>`:''}`;
     return`<div class="row${k?' par':''}${sel===t.id?' sel':''}" data-id="${t.id}"><div class="cl" style="--d:${d}"><span class="ti"><span class="grip" title="Drag to move up or down (or Alt + ↑ / ↓)" aria-hidden="true">⋮⋮</span><button type="button" class="tg${k?'':' no'}" data-act="tog" aria-label="${t.collapsed?'Expand':'Collapse'}">${t.collapsed?'▸':'▾'}</button><span class="w">${w}</span><span class="n" title="${esc(t.title)}">${esc(t.title)}</span>${hg?`<span class="lk" title="${bk?'Blocked':'On hold'} until ${esc(gName(hg))} is reached">🔒</span>`:''}${tags(t)}</span><span class="res" title="${esc(t.res)}">${esc(t.res)||'–'}</span><span class="h" title="${k?'Sum of subtasks':(t.effort||100)+'% effective'+(t.autoH?' · calculated':' · entered by hand')}">${fmtH(h)}</span><span class="d">${short(sp.s)}</span><span class="d">${short(sp.e)}</span><span class="acts"><button type="button" data-act="sub" aria-label="Add subtask" title="Add subtask">+</button><button type="button" class="x" data-act="del" aria-label="Delete task" title="Delete">×</button></span></div><div class="ln" style="width:${tw}px">${bar}</div></div>`}).join('');
   const empty=!S.tasks.length?`<div class="empty">No tasks yet. Add your first task and it is drawn here.<br><button class="btn pri" type="button" data-act="new">+ Add task</button></div>`:(!R.length?`<div class="empty">No task matches the search.</div>`:'');
   $('#in').style.width=`calc(var(--lw) + ${tw}px)`;
@@ -607,7 +628,7 @@ function stats(){
   $('#stats').innerHTML=it.map(([b,l,c])=>`<div class="${c||''}"><b>${esc(b)}</b><span>${esc(l)}</span></div>`).join('');
 }
 function workload(){
-  {const m={};for(const t of S.tasks){if(kids(t.id).length)continue;const ts=(t.teams||[]).filter(id=>S.teams.some(x=>x.id===id));if(!ts.length)continue;for(const id of ts)m[id]=(m[id]||0)+(+t.hours||0)/ts.length}
+  {const m={};for(const t of S.tasks){if(kids(t.id).length)continue;const th=teamHrs(t);for(const id in th)m[id]=(m[id]||0)+th[id]}
    const mx=Math.max(1,...Object.values(m)),depts=[...new Set(S.teams.map(x=>x.dept))];
    $('#wlt').innerHTML=Object.keys(m).length?depts.map(dp=>{const T=S.teams.filter(x=>x.dept===dp),tot=T.reduce((a,x)=>a+(m[x.id]||0),0);return`<div class="dept">${esc(dp)} · ${fmtH(tot)} h</div>`+T.map(x=>`<div class="r"><span>${esc(x.name)}</span><div class="t"><i style="width:${(m[x.id]||0)/mx*100}%;background:${esc(x.color)}"></i></div><b>${fmtH(m[x.id]||0)} h</b></div>`).join('')}).join(''):'<p class="sub">Assign teams to tasks to see the hours of each team.</p>'}
   const m={};for(const t of S.tasks){if(kids(t.id).length)continue;for(const r of (t.res||'').split(',').map(x=>x.trim()).filter(Boolean)){m[r]=m[r]||{h:0,n:0};m[r].h+=+t.hours||0;m[r].n++}}
@@ -649,10 +670,27 @@ function openForm(t,parent=null){
   $('#f-del').hidden=!t;$('#f-mv').hidden=!t;if(t){const sb=kids(t.parent),i=sb.indexOf(t);$('#f-up').disabled=i<1;$('#f-dn').disabled=i>=sb.length-1}$('#f-err').textContent='';
   const mine=new Set(t?(t.teams||[]):(pv?(pv.teams||[]):[]));
   $('#f-teams').innerHTML=[...new Set(S.teams.map(x=>x.dept))].map(d=>`<div class="dg"><b>${esc(d)}</b>${S.teams.filter(x=>x.dept===d).map(x=>`<button type="button" data-team="${esc(x.id)}" aria-pressed="${mine.has(x.id)}" style="--c:${esc(x.color)}"><i></i>${esc(x.name)}</button>`).join('')}${S.teams.filter(x=>x.dept===d).length>1?`<button type="button" class="all" data-dept="${esc(d)}">All ${esc(d)}</button>`:''}</div>`).join('')||'<div class="hint">No teams yet. Add them with the Teams button.</div>';
+  fDraft=Object.assign({},t&&t.fte||{});fteBox();
   hint();
   {const ro=!!VIEW;$('#frm').querySelectorAll('input,select,textarea,.sw button,.teams button,#f-chips button').forEach(x=>{if(ro)x.disabled=true});$('#frm button[type=submit]').hidden=ro;if(ro){$('#f-del').hidden=true;$('#f-mv').hidden=true;$('#fTitle').textContent='Task details';$('#f-cancel').textContent='Close'}else $('#f-cancel').textContent='Cancel'}
   $('#dlg').showModal();if(!VIEW)$('#f-title').focus();
 }
+let fDraft={};
+const fPressed=()=>[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team).filter(id=>teamOf(id));
+const fUnit=()=>{const s=$('#f-start').value,e=$('#f-end').value;if(!s||!e||e<s)return 0;return calcH(s,e,Math.min(100,Math.max(1,+$('#f-eff').value||100)))};
+const fFte=()=>{const o={};document.querySelectorAll('#f-fte [data-fte]').forEach(i=>{const v=+i.value;if(v>0)o[i.dataset.fte]=r2(v)});return o};
+function fteBox(){
+  const ms=$('#f-ms').checked,roll=!$('#f-roll').hidden;$('#f-ftew').hidden=ms||roll;if(ms||roll)return;
+  document.querySelectorAll('#f-fte [data-fte]').forEach(i=>{fDraft[i.dataset.fte]=i.value});
+  const ids=fPressed();
+  $('#f-fte').innerHTML=ids.length?ids.map(id=>{const x=teamOf(id);return`<div class="r"><span><span class="tag" style="--c:${esc(x.color)}">${esc(x.code)}</span> ${esc(x.dept)} · ${esc(x.name)}</span><input type="number" min="0" step="0.1" inputmode="decimal" data-fte="${esc(id)}" value="${esc(fDraft[id]??'')}" placeholder="0" aria-label="FTE for ${esc(x.name)}"><em data-fh="${esc(id)}"></em></div>`}).join('')+'<div class="sum" id="f-fsum"></div>':'<div class="none">Pick the teams above, then enter how many FTEs each one puts on this task. Hours are worked out from them.</div>';
+  fteSum2()}
+function fteSum2(){const el=$('#f-fsum');if(!el)return;const u=fUnit(),f=fFte(),fs=Object.values(f).reduce((a,b)=>a+b,0),auto=$('#f-auto').checked,h=+$('#f-hours').value||0;
+  document.querySelectorAll('#f-fte [data-fh]').forEach(e=>{const id=e.dataset.fh;e.textContent=fs?fmtH(r1(auto?u*(f[id]||0):h*(f[id]||0)/fs))+' h':''});
+  if(!fs){el.innerHTML=`No FTEs entered: the task counts as <b>1 FTE</b>${fPressed().length>1?' split equally between the teams':''}.`;return}
+  const want=r1(u*fs);
+  if(auto||Math.abs(want-h)<=0.05)el.innerHTML=`Total <b>${fmtH(r2(fs))} FTE</b> × ${fmtH(u)} h each = <b>${fmtH(want)} h</b>${auto?'':' ✓ matches the task hours'}`;
+  else el.innerHTML=`<span class="bad">FTEs give ${fmtH(want)} h, but the task has ${fmtH(h)} h.</span> <button type="button" id="fUseF">Use ${fmtH(want)} h</button><button type="button" id="fFit">Fit FTEs to ${fmtH(h)} h</button>`}
 function hint(){
   const s=$('#f-start').value,e=$('#f-end').value;
   const ism=$('#f-ms').checked;$('#f-metw').hidden=!ism||!$('#f-roll').hidden;$('#f-progw').hidden=ism&&$('#f-roll').hidden;
@@ -664,12 +702,13 @@ function hint(){
   if(!s||!e||e<s){$('#f-hint').textContent='';return}
   const eff=Math.min(100,Math.max(1,+$('#f-eff').value||100)),wd=workdays(s,e),h=calcH(s,e,eff),hc=holIn(s,e),auto=$('#f-auto').checked;
   $('#f-chips').innerHTML=EFFS.map(v=>`<button type="button" data-eff="${v}" aria-pressed="${v===eff}">${v}%</button>`).join('');
-  $('#f-hint').innerHTML=(gg?`Starts at ◆ ${esc(gName(gg))} (${esc(nice(gDate(gg)))}). `:'')+`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} × ${HPD} h × ${eff}% = <b>${fmtH(h)} h</b>${auto?'':` <button type="button" id="useH">Use ${fmtH(h)} h</button>`}`;
-  $('#f-hours').readOnly=auto;if(auto)$('#f-hours').value=h;
+  $('#f-hint').innerHTML=(gg?`Starts at ◆ ${esc(gName(gg))} (${esc(nice(gDate(gg)))}). `:'')+`${diff(s,e)+1} days · ${wd} working days${hc?` (${hc} holiday${hc>1?'s':''} left out)`:''} × ${HPD} h × ${eff}%${(()=>{const fs=Object.values(fFte()).reduce((a,b)=>a+b,0);return fs?` × ${fmtH(r2(fs))} FTE = <b>${fmtH(r1(h*fs))} h</b>`:` = <b>${fmtH(h)} h</b>`})()}${auto?'':` <button type="button" id="useH">Use calculated hours</button>`}`;
+  $('#f-hours').readOnly=auto;if(auto)$('#f-hours').value=r1(h*(Object.values(fFte()).reduce((a,b)=>a+b,0)||1));
+  fteSum2();
 }
 $('#f-gate').addEventListener('change',()=>{const g=$('#f-gate').value&&byId($('#f-gate').value);if(g&&$('#f-roll').hidden){const s=$('#f-start').value,e=$('#f-end').value,d=gDate(g);$('#f-start').value=d;if(s&&e)$('#f-end').value=add(d,Math.max(0,diff(s,e)))}hint()});
-$('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id))hint();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
-$('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(e.target.id==='useH'){$('#f-auto').checked=true;hint()}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
+$('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(e.target.id==='f-ms')fteBox();if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id)||e.target.dataset.fte!==undefined)hint();if(e.target.id==='f-hours')fteSum2();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
+$('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(tb||db)fteBox();if(e.target.id==='useH'||e.target.id==='fUseF'){$('#f-auto').checked=true;hint()}if(e.target.id==='fFit'){const u=fUnit(),f=fFte(),fs=Object.values(f).reduce((a,b)=>a+b,0),h=+$('#f-hours').value||0;if(u&&fs){document.querySelectorAll('#f-fte [data-fte]').forEach(i=>{const v=f[i.dataset.fte]||0;if(v)i.value=r2(v*h/(u*fs))});hint()}}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
 $('#f-cancel').onclick=()=>$('#dlg').close();
 $('#f-up').onclick=()=>{const id=editing;$('#dlg').close();nudge(id,-1)};
@@ -679,7 +718,7 @@ $('#frm').addEventListener('submit',e=>{
   e.preventDefault();
   const t=editing&&byId(editing),k=t?kids(t.id).length:0;
   const title=$('#f-title').value.trim(),ms=$('#f-ms').checked,s=$('#f-start').value;let en=ms?s:$('#f-end').value;
-  const eff=Math.min(100,Math.max(1,Math.round(+$('#f-eff').value||100))),autoH=$('#f-auto').checked&&!ms,hRaw=$('#f-hours').value,h=autoH?calcH(s,en,eff):(hRaw===''?0:+hRaw);
+  const eff=Math.min(100,Math.max(1,Math.round(+$('#f-eff').value||100))),autoH=$('#f-auto').checked&&!ms,hRaw=$('#f-hours').value,fteV=ms?{}:fFte(),h=autoH?r1(calcH(s,en,eff)*(Object.values(fteV).reduce((a,b)=>a+b,0)||1)):(hRaw===''?0:+hRaw);
   const err=m=>{$('#f-err').textContent=m};
   if(!title)return err('Give the task a title.');
   if(!k){
@@ -690,7 +729,7 @@ $('#frm').addEventListener('submit',e=>{
   }
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
-  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:pickedColor('col','f-cc'),notes:$('#f-notes').value,gate:$('#f-gate').value||'',endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
+  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:pickedColor('col','f-cc'),notes:$('#f-notes').value,gate:$('#f-gate').value||'',fte:k?(t&&t.fte||{}):fteV,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
   if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:ms?($('#f-met').checked?100:0):+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
@@ -837,7 +876,7 @@ function summary(){
   // phases
   const PH=roots.map(t=>{const sp=span(t),k=desc(t.id).filter(x=>!kids(x.id).length);return{t,sp,h:hrs(t),pr:Math.round(kids(t.id).length?prog(t):t.progress),n:kids(t.id).length?k.length:0,wd:workdays(sp.s,sp.e)}});
   // teams
-  const TM=S.teams.map(x=>{const L=leavesAll.filter(t=>(t.teams||[]).includes(x.id));if(!L.length)return null;let a='9999',b='0000',h=0;for(const t of L){const sp=span(t);if(sp.s<a)a=sp.s;if(sp.e>b)b=sp.e;h+=(+t.hours||0)/((t.teams||[]).filter(id=>teamOf(id)).length||1)}return{x,n:L.length,h,a,b}}).filter(Boolean);
+  const TM=S.teams.map(x=>{const L=leavesAll.filter(t=>(t.teams||[]).includes(x.id));if(!L.length)return null;let a='9999',b='0000',h=0;for(const t of L){const sp=span(t);if(sp.s<a)a=sp.s;if(sp.e>b)b=sp.e;h+=teamHrs(t)[x.id]||0}return{x,n:L.length,h,a,b}}).filter(Boolean);
   const noTeam=leavesAll.filter(t=>!(t.teams||[]).some(id=>teamOf(id)));
   // hours by quarter (hours spread over each task's working days)
   const Q={};for(const t of leavesAll){const h=+t.hours||0;if(!h)continue;const sp=span(t),nd=workdays(sp.s,sp.e);const H=holSet();
@@ -855,7 +894,24 @@ function summary(){
   const ph=`<div class="tw"><table><thead><tr><th>Phase</th><th>Teams</th><th>Dates</th><th class="n">Work days</th><th class="n">Hours</th><th>Progress</th></tr></thead><tbody>${PH.map(p=>`<tr><td><b>${esc(w[p.t.id])} ${esc(p.t.title)}</b>${p.n?` <small style="color:var(--mut)">· ${p.n} subtask${p.n>1?'s':''}</small>`:''}</td><td>${tagsDeep(p.t)||'<span style="color:var(--mut)">–</span>'}</td><td class="d">${esc(short(p.sp.s))} – ${esc(short(p.sp.e))}</td><td class="n">${p.wd}</td><td class="n">${fmtH(p.h)}</td><td class="d"><span class="pb"><i style="width:${p.pr}%"></i></span>${p.pr}%</td></tr>`).join('')}</tbody></table></div>`;
   const tm=TM.length?`<div class="tw"><table><thead><tr><th>Team</th><th class="n">Tasks</th><th class="n">Hours</th><th>Busy from – to</th></tr></thead><tbody>${TM.map(r=>`<tr><td><span class="tag" style="--c:${esc(r.x.color)}">${esc(r.x.code)}</span> ${esc(r.x.dept)} · ${esc(r.x.name)}</td><td class="n">${r.n}</td><td class="n">${fmtH(r.h)}</td><td class="d">${esc(short(r.a))} – ${esc(short(r.b))}</td></tr>`).join('')}</tbody></table></div>${noTeam.length?`<p class="ok" style="margin-top:8px">${noTeam.length} task${noTeam.length>1?'s have':' has'} no team.</p>`:''}`:'<p class="ok">No teams assigned yet.</p>';
   const qh=QL.length?`<div class="q">${QL.map(([q,h])=>`<div class="r"><span>${esc(q)}</span><div class="t"><i style="width:${h/qmx*100}%"></i></div><b>${fmtH(h)} h</b></div>`).join('')}</div>`:'<p class="ok">No hours yet.</p>';
+  // resources (FTE) by department and task
+  const usedT=S.teams.filter(x=>leavesAll.some(t=>!t.ms&&(teamHrs(t)[x.id]||0)>0)),noTm=leavesAll.some(t=>!t.ms&&(+t.hours||0)>0&&!Object.keys(teamHrs(t)).length);
+  const COLS=[];for(const dp of [...new Set(usedT.map(x=>x.dept))]){const T=usedT.filter(x=>x.dept===dp);T.forEach(x=>COLS.push({k:'t',x,ids:[x.id],lab:x.code,sub:x.name}));if(T.length>1)COLS.push({k:'d',ids:T.map(x=>x.id),lab:dp,sub:'total',dt:1})}
+  if(noTm)COLS.push({k:'n',ids:[],lab:'No team',sub:''});
+  const cellOf=(t,c)=>{const th=teamHrs(t),u=unitH(t);let h=0;if(c.k==='n')h=Object.keys(th).length?0:(+t.hours||0);else for(const id of c.ids)h+=th[id]||0;return{h,f:u?h/u:0}};
+  const peak={};{const L=leavesAll.filter(t=>!t.ms&&(+t.hours||0)>0);let a='9999',b='0000';for(const t of L){if(t.start<a)a=t.start;if(t.end>b)b=t.end}
+    const HS=holSet(),PV=L.map(t=>{const u=unitH(t);return{t,c:COLS.map(c=>cellOf(t,c).f),T:u?(+t.hours||0)/u:0}});if(L.length&&diff(a,b)<2200)for(let d=a;d<=b;d=add(d,1)){const wd=new Date(P(d)).getUTCDay();if(!wd||wd===6||HS.has(d))continue;const v={};for(const x of PV){if(d<x.t.start||d>x.t.end)continue;x.c.forEach((f,i)=>{if(f)v[i]=(v[i]||0)+f});v.T=(v.T||0)+x.T}for(const i in v)if(!(peak[i]>=v[i]))peak[i]=v[i]}}
+  const FR=[];const walkF=(p,dd)=>kids(p).forEach(t=>{const k=kids(t.id).length;if(k){const lv=desc(t.id).filter(x=>!kids(x.id).length&&!x.ms);if(lv.some(x=>(+x.hours||0)>0))FR.push({t,dd,ph:1,lv});walkF(t.id,dd+1)}else if(!t.ms&&(+t.hours||0)>0)FR.push({t,dd})});walkF(null,0);
+  const fF=v=>v?fmtH(r2(v)):'';
+  const fteT=COLS.length&&FR.length?`<div class="tw"><table class="fte"><thead><tr><th>Task</th>${COLS.map(c=>`<th class="${c.dt?'dt':''}" title="${esc(c.sub)}">${esc(c.lab)}${c.sub&&c.k!=='d'?`<small style="display:block;font-weight:400">${esc(c.sub)}</small>`:c.dt?'<small style="display:block;font-weight:400">total</small>':''}</th>`).join('')}<th>Total</th></tr></thead><tbody>${FR.map(({t,dd,ph,lv})=>{
+      if(ph){const hs=COLS.map(c=>lv.reduce((a,x)=>a+cellOf(x,c).h,0)),tot=lv.reduce((a,x)=>a+(+x.hours||0),0);return`<tr class="ph"><td style="padding-left:${dd*14}px">${esc(w[t.id])} ${esc(t.title)}</td>${hs.map((h,i)=>`<td class="${COLS[i].dt?'dt':''}">${h?fmtH(r1(h))+' h':''}</td>`).join('')}<td>${fmtH(r1(tot))} h</td></tr>`}
+      const cs=COLS.map(c=>cellOf(t,c)),u=unitH(t),tf=u?(+t.hours||0)/u:0;
+      return`<tr><td style="padding-left:${dd*14}px">${esc(w[t.id])} ${esc(t.title)} <small style="color:var(--mut)">${esc(short(t.start))} – ${esc(short(t.end))}</small></td>${cs.map((x,i)=>`<td class="${COLS[i].dt?'dt':''}">${x.h?`<b>${fF(x.f)}</b><small>${fmtH(r1(x.h))} h</small>`:''}</td>`).join('')}<td><b>${fF(tf)}</b><small>${fmtH(+t.hours||0)} h</small></td></tr>`}).join('')}
+    <tr class="tot"><td>Total hours</td>${COLS.map((c,i)=>{const h=leavesAll.filter(t=>!t.ms).reduce((a,t)=>a+cellOf(t,c).h,0);return`<td class="${c.dt?'dt':''}">${fmtH(r1(h))} h</td>`}).join('')}<td>${fmtH(r1(leavesAll.filter(t=>!t.ms).reduce((a,t)=>a+(+t.hours||0),0)))} h</td></tr>
+    <tr class="tot"><td>Peak FTE (most at the same time)</td>${COLS.map((c,i)=>`<td class="${c.dt?'dt':''}">${fF(peak[i])}</td>`).join('')}<td>${fF(peak.T)}</td></tr></tbody></table></div><p class="ok" style="margin-top:8px">Each cell shows FTEs (bold) and hours. FTE = people working full time on the task during its dates, at its effective time %. Tasks without FTEs count as 1 FTE, split equally between their teams.</p>`:'<p class="ok">Assign teams and FTEs to tasks to see the resources by department.</p>';
+  const mism=leavesAll.filter(t=>fteMismatch(t));
   const at=[];
+  if(mism.length)at.push(`<li><span class="bad">${mism.length} task${mism.length>1?'s':''} with FTEs that don't match the hours</span>: ${mism.map(t=>{const m=fteMismatch(t);return`${esc(tn(t))} (FTEs give ${fmtH(m.want)} h, task has ${fmtH(m.h)} h)`}).join(', ')}. Open the task and fix the FTEs or the hours.</li>`);
   if(conf.length)at.push(`<li><span class="bad">${conf.length} date conflict${conf.length>1?'s':''}</span>: ${conf.map(t=>esc(tn(t))).join(', ')} start${conf.length>1?'':'s'} before a task ${conf.length>1?'they depend':'it depends'} on ends.</li>`);
   if(blkP.length)at.push(`<li><span class="bad">${blkP.length} task${blkP.length>1?'s':''} blocked</span> (start milestone date passed, not reached): ${blkP.map(t=>`${esc(tn(t))} (waits for ${esc(gName(gateT(t)))}, ${esc(short(gDate(gateT(t))))})`).join(', ')}.</li>`);
   {const w2=blk.filter(t=>!blkP.includes(t));if(w2.length)at.push(`<li>${w2.length} task${w2.length>1?'s are':' is'} on hold until a milestone is reached: ${w2.map(t=>`${esc(tn(t))} (◆ ${esc(gName(gateT(t)))}, ${esc(short(gDate(gateT(t))))})`).join(', ')}.</li>`)}
@@ -867,6 +923,7 @@ function summary(){
   $('#sumBody').innerHTML=`<p class="lead">${lead}</p>
    <div class="grid2"><div><h3>Phases</h3>${ph}</div><div><h3>Key dates</h3>${kd}</div></div>
    <div class="grid2"><div><h3>Teams</h3>${tm}</div><div><h3>Hours by quarter</h3>${qh}<p class="ok" style="margin-top:8px">Each task's hours are spread over its working days${hol?`; ${hol} holiday${hol>1?'s':''} on weekdays inside the plan are left out`:''}.</p></div></div>
+   <h3>Resources (FTE) by department and task</h3>${fteT}
    <h3>Needs attention</h3>${at.length?`<ul class="att">${at.join('')}</ul>`:'<p class="ok">Nothing to flag: no date conflicts, no tasks past a deadline, every task has hours'+(S.teams.length?' and a team':'')+'.</p>'}`;
   // ---- plain text
   const L=[];const strip=h=>h.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
@@ -875,6 +932,8 @@ function summary(){
   if(K.length){L.push('','KEY DATES');K.forEach(k=>L.push(`- ${short(k.d)}: ${k.name} (${k.kind}${k.line&&k.w&&k.late?`, ${k.late} task${k.late>1?'s':''} end later`:''})`))}
   if(TM.length){L.push('','TEAMS');TM.forEach(r=>L.push(`- ${r.x.dept} ${r.x.name}: ${r.n} task${r.n>1?'s':''}, ${fmtH(r.h)} h, ${short(r.a)} – ${short(r.b)}`))}
   if(QL.length){L.push('','HOURS BY QUARTER');QL.forEach(([q,h])=>L.push(`- ${q}: ${fmtH(h)} h`))}
+  if(COLS.length&&FR.length){L.push('','RESOURCES (FTE) BY TEAM');FR.filter(x=>!x.ph).forEach(({t})=>{const th=teamHrs(t),u=unitH(t),ps=Object.keys(th).map(id=>`${teamOf(id).code} ${fmtH(r2(u?th[id]/u:0))} FTE (${fmtH(r1(th[id]))} h)`);L.push(`- ${w[t.id]} ${t.title}: ${ps.length?ps.join(', '):'no team, '+fmtH(+t.hours||0)+' h'}`)});
+    COLS.forEach((c,i)=>{if(c.k==='t')L.push(`- Total ${c.x.dept} ${c.x.name}: ${fmtH(r1(leavesAll.filter(t=>!t.ms).reduce((a,t)=>a+cellOf(t,c).h,0)))} h, peak ${fF(peak[i])||0} FTE`)})}
   L.push('','NEEDS ATTENTION');if(at.length)at.forEach(a=>L.push('- '+strip(a)));else L.push('- Nothing to flag.');
   sumText=L.join('\n');
 }
@@ -965,7 +1024,7 @@ function normPlan(d){if(!d||!Array.isArray(d.tasks))throw 0;let S;
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
     S={name:String(d.name||'Imported plan'),years:(Array.isArray(d.years)?[...new Set(d.years.map(Number).filter(y=>y>=MINY&&y<=MAXY))].sort():[]).concat(Array.isArray(d.years)&&d.years.some(y=>y>=MINY&&y<=MAXY)?[]:[MINY]),satAdded:true,zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH,gate:String(t.gate||'')}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH,gate:String(t.gate||''),fte:t.fte&&typeof t.fte==='object'?Object.fromEntries(Object.entries(t.fte).map(([k,v])=>[String(k),+v]).filter(([k,v])=>v>0&&v<1000)):{}}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
     S.lines=Array.isArray(d.lines)?d.lines.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)).map(x=>({id:String(x.id||newId()),d:x.d,name:String(x.name||'Deadline'),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#c92a2a',w:x.w!==false})):[];
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
@@ -974,8 +1033,8 @@ function normPlan(d){if(!d||!Array.isArray(d.tasks))throw 0;let S;
 
 function csv(){
   const w=wbsMap(),q=v=>`"${String(v).replace(/"/g,'""')}"`;
-  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Teams','Milestone','End milestone','Notes']];
-  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),teamNames(t),t.ms?'yes':'',t.endMs?t.endMs+' ('+sp.e+')':'',t.notes||'']);walk(t.id)});walk(null);
+  const R=[['WBS','Task','Resources','Hours','Effective %','Start','End','Progress %','Depends on','Teams','FTE by team','Milestone','End milestone','Notes']];
+  const walk=p=>kids(p).forEach(t=>{const sp=span(t);R.push([w[t.id],t.title,t.res,hrs(t),kids(t.id).length?'':(t.effort||100),sp.s,sp.e,Math.round(kids(t.id).length?prog(t):t.progress),t.deps.map(d=>w[d]).join(' '),teamNames(t),Object.entries(fteOf(t)).map(([id,v])=>teamOf(id).code+' '+v).join('; '),t.ms?'yes':'',t.endMs?t.endMs+' ('+sp.e+')':'',t.notes||'']);walk(t.id)});walk(null);
   return R.map(r=>r.map(q).join(',')).join('\r\n');
 }
 const copy=async(txt,what)=>{$('#exp').open=false;try{await navigator.clipboard.writeText(txt);toast(what+' copied to the clipboard')}catch(e){toast('Copying was blocked by the browser')}};
