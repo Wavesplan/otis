@@ -195,8 +195,14 @@ body.moving,body.moving *{cursor:grabbing!important}
 .psum table.fte tr.ph td{font-weight:600;background:light-dark(#f7f8fb,#141a2c)}
 .psum table.fte tr.tot td{font-weight:600;border-top:2px solid var(--line)}
 .ftebox{display:grid;gap:6px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.ftebox .r{display:grid;grid-template-columns:minmax(0,1fr) 92px 80px;gap:10px;align-items:center;font-size:14px}
-.ftebox .r input{width:100%;text-align:right}
+.ftebox .r.hd{font-size:12px;color:var(--mut);font-weight:500}
+.ftebox .r input,.ftebox .r select{min-width:0;min-height:38px}
+.ftebox .r .hp{display:flex;gap:4px;align-items:center}.ftebox .r .hp small{color:var(--mut);font-size:12px;min-width:34px}
+.ftebox .r .x{border:0;background:none;color:var(--mut);font-size:18px;width:30px;height:34px;border-radius:4px}.ftebox .r .x:hover{color:var(--bad);background:var(--zone)}
+.ftebox .add{display:flex;flex-wrap:wrap;gap:6px}.ftebox .add button{border:1px dashed var(--line);background:var(--bg);border-radius:6px;min-height:34px;padding:0 10px;font-size:13px;color:var(--acc)}
+.ftebox .r{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 118px 64px 30px;gap:8px;align-items:center;font-size:14px}
+@media(max-width:640px){.ftebox .r{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}.ftebox .r.hd{display:none}.ftebox .r .hp{grid-column:1}.ftebox .r em{grid-column:2;text-align:left}}
+.ftebox .r input{width:100%}.ftebox .r [data-ph]{text-align:right}
 .ftebox .r em{font-style:normal;color:var(--mut);text-align:right;white-space:nowrap}
 .ftebox .sum{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px}
 .ftebox .sum b{color:var(--ink)}.ftebox .sum .bad{color:var(--bad);font-weight:600}
@@ -374,7 +380,7 @@ dialog h2{font-size:24px;margin-bottom:14px}
       <label>Parent task<select id="f-parent"></select></label>
       <label id="f-progw">Progress <span id="f-pv">0%</span><input id="f-prog" type="range" min="0" max="100" step="5"></label>
       <div class="full"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Teams (pick one or several)</div><div class="teams" id="f-teams"></div></div>
-      <div class="full" id="f-ftew"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Resources: FTEs per team (people working full time on it)</div><div class="ftebox" id="f-fte"></div></div>
+      <div class="full" id="f-ftew"><div style="font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px">Resources: people and hours a day each one gives this task</div><div class="ftebox" id="f-fte"></div></div>
       <label class="full" id="f-gatew">Starts at milestone (it cannot start until the milestone is reached)<select id="f-gate"></select></label>
       <div class="note full" id="f-holdn" hidden></div>
       <label class="full">Depends on (finishes before this starts)<div class="deps" id="f-deps"></div></label>
@@ -522,12 +528,13 @@ const wbsMap=()=>{const m={};const walk=(p,pre)=>kids(p).forEach((t,i)=>{const w
 const snap=()=>{hist.push(JSON.stringify(S));if(hist.length>100)hist.shift();fut=[]};
 const HPD=8,EFFS=[10,20,30,40,50,75,100];
 const calcH=(s,e,eff)=>Math.round(workdays(s,e)*HPD*eff/100*10)/10;
-const fteOf=t=>{const o={};for(const id of (t.teams||[]))if(teamOf(id)){const v=+((t.fte||{})[id])||0;if(v>0)o[id]=v}return o};
+const peopleOf=t=>Array.isArray(t.people)&&t.people.length?t.people:Object.entries(t.fte||{}).filter(([id,v])=>+v>0&&teamOf(id)).map(([id,v])=>({name:'',team:id,hpd:r2(+v*HPD)}));
+const fteOf=t=>{if(Array.isArray(t.people)&&t.people.length){const o={};for(const p of t.people)if(teamOf(p.team)&&+p.hpd>0)o[p.team]=(o[p.team]||0)+(+p.hpd)/HPD;return o}const o={};for(const id of (t.teams||[]))if(teamOf(id)){const v=+((t.fte||{})[id])||0;if(v>0)o[id]=v}return o};
 const fteSum=t=>Object.values(fteOf(t)).reduce((a,b)=>a+b,0);
 const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
 const unitH=t=>calcH(t.start,t.end,t.effort||100);
 const teamHrs=t=>{const ts=(t.teams||[]).filter(id=>teamOf(id)),o={};if(!ts.length)return o;const h=+t.hours||0,f=fteOf(t),fs=fteSum(t);for(const id of ts)o[id]=fs?h*(f[id]||0)/fs:h/ts.length;return o};
-const fteMismatch=t=>{if(t.ms||kids(t.id).length)return null;const fs=fteSum(t);if(!fs)return null;const want=r1(unitH(t)*fs),h=+t.hours||0;return Math.abs(want-h)>0.05?{want,h}:null};
+const fteMismatch=t=>{if(t.ms||kids(t.id).length)return null;const fs=fteSum(t);if(!fs)return null;const want=r1(unitH(t)*fs),h=+t.hours||0;return Math.abs(want-h)>0.5?{want,h}:null};
 const recalc=()=>{for(const t of S.tasks)if(t.autoH&&!t.ms&&!kids(t.id).length)t.hours=r1(calcH(t.start,t.end,t.effort||100)*(fteSum(t)||1))};
 const moveTask=(id,tid,after)=>{const t=byId(id),o=byId(tid);if(!t||!o||t===o||t.parent!==o.parent)return false;snap();S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.splice(S.tasks.indexOf(o)+(after?1:0),0,t);return true};
 const nudge=(id,dir)=>{const t=byId(id);if(!t)return;const sb=kids(t.parent),i=sb.indexOf(t),o=sb[i+dir];if(o&&moveTask(id,o.id,dir>0)){sel=id;changed()}};
@@ -670,27 +677,32 @@ function openForm(t,parent=null){
   $('#f-del').hidden=!t;$('#f-mv').hidden=!t;if(t){const sb=kids(t.parent),i=sb.indexOf(t);$('#f-up').disabled=i<1;$('#f-dn').disabled=i>=sb.length-1}$('#f-err').textContent='';
   const mine=new Set(t?(t.teams||[]):(pv?(pv.teams||[]):[]));
   $('#f-teams').innerHTML=[...new Set(S.teams.map(x=>x.dept))].map(d=>`<div class="dg"><b>${esc(d)}</b>${S.teams.filter(x=>x.dept===d).map(x=>`<button type="button" data-team="${esc(x.id)}" aria-pressed="${mine.has(x.id)}" style="--c:${esc(x.color)}"><i></i>${esc(x.name)}</button>`).join('')}${S.teams.filter(x=>x.dept===d).length>1?`<button type="button" class="all" data-dept="${esc(d)}">All ${esc(d)}</button>`:''}</div>`).join('')||'<div class="hint">No teams yet. Add them with the Teams button.</div>';
-  fDraft=Object.assign({},t&&t.fte||{});fteBox();
+  fPeople=t?peopleOf(t).map(p=>({...p})):[];fteBox();
   hint();
   {const ro=!!VIEW;$('#frm').querySelectorAll('input,select,textarea,.sw button,.teams button,#f-chips button').forEach(x=>{if(ro)x.disabled=true});$('#frm button[type=submit]').hidden=ro;if(ro){$('#f-del').hidden=true;$('#f-mv').hidden=true;$('#fTitle').textContent='Task details';$('#f-cancel').textContent='Close'}else $('#f-cancel').textContent='Cancel'}
   $('#dlg').showModal();if(!VIEW)$('#f-title').focus();
 }
-let fDraft={};
+let fPeople=[];
 const fPressed=()=>[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team).filter(id=>teamOf(id));
 const fUnit=()=>{const s=$('#f-start').value,e=$('#f-end').value;if(!s||!e||e<s)return 0;return calcH(s,e,Math.min(100,Math.max(1,+$('#f-eff').value||100)))};
-const fFte=()=>{const o={};document.querySelectorAll('#f-fte [data-fte]').forEach(i=>{const v=+i.value;if(v>0)o[i.dataset.fte]=r2(v)});return o};
+const fRead=()=>{document.querySelectorAll('#f-fte .r[data-i]').forEach(row=>{const p=fPeople[+row.dataset.i];if(!p)return;p.name=row.querySelector('[data-pn]').value;p.team=row.querySelector('[data-pt]').value;p.hpd=row.querySelector('[data-ph]').value})};
+const fValid=()=>{fRead();return fPeople.map(p=>({name:String(p.name||'').trim().slice(0,60),team:p.team,hpd:Math.min(24,Math.max(0,+p.hpd||0))})).filter(p=>p.hpd>0&&teamOf(p.team))};
+const fFte=()=>{const o={};for(const p of fValid())o[p.team]=r2((o[p.team]||0)+p.hpd/HPD);return o};
 function fteBox(){
   const ms=$('#f-ms').checked,roll=!$('#f-roll').hidden;$('#f-ftew').hidden=ms||roll;if(ms||roll)return;
-  document.querySelectorAll('#f-fte [data-fte]').forEach(i=>{fDraft[i.dataset.fte]=i.value});
-  const ids=fPressed();
-  $('#f-fte').innerHTML=ids.length?ids.map(id=>{const x=teamOf(id);return`<div class="r"><span><span class="tag" style="--c:${esc(x.color)}">${esc(x.code)}</span> ${esc(x.dept)} · ${esc(x.name)}</span><input type="number" min="0" step="0.1" inputmode="decimal" data-fte="${esc(id)}" value="${esc(fDraft[id]??'')}" placeholder="0" aria-label="FTE for ${esc(x.name)}"><em data-fh="${esc(id)}"></em></div>`}).join('')+'<div class="sum" id="f-fsum"></div>':'<div class="none">Pick the teams above, then enter how many FTEs each one puts on this task. Hours are worked out from them.</div>';
-  fteSum2()}
-function fteSum2(){const el=$('#f-fsum');if(!el)return;const u=fUnit(),f=fFte(),fs=Object.values(f).reduce((a,b)=>a+b,0),auto=$('#f-auto').checked,h=+$('#f-hours').value||0;
-  document.querySelectorAll('#f-fte [data-fh]').forEach(e=>{const id=e.dataset.fh;e.textContent=fs?fmtH(r1(auto?u*(f[id]||0):h*(f[id]||0)/fs))+' h':''});
-  if(!fs){el.innerHTML=`No FTEs entered: the task counts as <b>1 FTE</b>${fPressed().length>1?' split equally between the teams':''}.`;return}
-  const want=r1(u*fs);
-  if(auto||Math.abs(want-h)<=0.05)el.innerHTML=`Total <b>${fmtH(r2(fs))} FTE</b> × ${fmtH(u)} h each = <b>${fmtH(want)} h</b>${auto?'':' ✓ matches the task hours'}`;
-  else el.innerHTML=`<span class="bad">FTEs give ${fmtH(want)} h, but the task has ${fmtH(h)} h.</span> <button type="button" id="fUseF">Use ${fmtH(want)} h</button><button type="button" id="fFit">Fit FTEs to ${fmtH(h)} h</button>`}
+  const pr=fPressed(),opts=S.teams.map(x=>`<option value="${esc(x.id)}">${esc(x.code)} · ${esc(x.name)}</option>`).join('');
+  $('#f-fte').innerHTML=(fPeople.length?`<div class="r hd"><span>Person (optional)</span><span>Team</span><span>Hours / day</span><span></span><span></span></div>`+fPeople.map((p,i)=>`<div class="r" data-i="${i}"><input data-pn maxlength="60" placeholder="e.g. Ana" value="${esc(p.name||'')}" aria-label="Person name"><select data-pt aria-label="Team">${opts}</select><span class="hp"><input type="number" data-ph min="0" max="24" step="0.5" inputmode="decimal" value="${esc(p.hpd??'')}" placeholder="8" aria-label="Hours per day"><small data-pp></small></span><em data-fh></em><button type="button" class="x" data-prm="${i}" aria-label="Remove person" title="Remove">×</button></div>`).join(''):'<div class="none">Add the people who work on this task and how many hours a day each one gives it (8 h = full time, 4 h = half). Hours are worked out from them and the effective time %.</div>')
+    +`<div class="add"><button type="button" id="fAddP">+ Add person</button>${pr.length?pr.map(id=>`<button type="button" data-padd="${esc(id)}">+ ${esc(teamOf(id).code)} 8 h</button>`).join(''):''}</div>`+(fPeople.length?'<div class="sum" id="f-fsum"></div>':'');
+  document.querySelectorAll('#f-fte .r[data-i]').forEach(row=>{row.querySelector('[data-pt]').value=fPeople[+row.dataset.i].team||pr[0]||S.teams[0]&&S.teams[0].id});
+  fRead();fteSum2()}
+function fteSum2(){
+  const u=fUnit(),auto=$('#f-auto').checked,h=+$('#f-hours').value||0,P=fValid(),fs=P.reduce((a,p)=>a+p.hpd/HPD,0),want=r1(u*fs);
+  document.querySelectorAll('#f-fte .r[data-i]').forEach(row=>{const v=Math.max(0,+row.querySelector('[data-ph]').value||0),f=v/HPD;row.querySelector('[data-pp]').textContent=v?Math.round(f*100)+'%':'';row.querySelector('[data-fh]').textContent=v&&u?fmtH(r1(auto||!fs?u*f:h*f/fs))+' h':''});
+  const el=$('#f-fsum');if(!el)return;
+  if(!fs){el.innerHTML='Enter the hours a day of each person. With none, the task counts as 1 person full time.';return}
+  const tm={};for(const p of P)tm[p.team]=(tm[p.team]||0)+p.hpd/HPD;const tl=Object.entries(tm).map(([id,v])=>`${esc(teamOf(id).code)} ${fmtH(r2(v))}`).join(' · ');
+  if(auto||Math.abs(want-h)<=0.5)el.innerHTML=`${P.length} ${P.length>1?'people':'person'} · <b>${fmtH(r2(fs))} FTE</b> (${tl}) = <b>${fmtH(want)} h</b>${auto?'':' ✓ matches the task hours'}`;
+  else el.innerHTML=`<span class="bad">The people give ${fmtH(want)} h, but the task has ${fmtH(h)} h.</span> <button type="button" id="fUseF">Use ${fmtH(want)} h</button><button type="button" id="fFit">Fit hours a day to ${fmtH(h)} h</button>`}
 function hint(){
   const s=$('#f-start').value,e=$('#f-end').value;
   const ism=$('#f-ms').checked;$('#f-metw').hidden=!ism||!$('#f-roll').hidden;$('#f-progw').hidden=ism&&$('#f-roll').hidden;
@@ -707,8 +719,8 @@ function hint(){
   fteSum2();
 }
 $('#f-gate').addEventListener('change',()=>{const g=$('#f-gate').value&&byId($('#f-gate').value);if(g&&$('#f-roll').hidden){const s=$('#f-start').value,e=$('#f-end').value,d=gDate(g);$('#f-start').value=d;if(s&&e)$('#f-end').value=add(d,Math.max(0,diff(s,e)))}hint()});
-$('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(e.target.id==='f-ms')fteBox();if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id)||e.target.dataset.fte!==undefined)hint();if(e.target.id==='f-hours')fteSum2();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
-$('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(tb||db)fteBox();if(e.target.id==='useH'||e.target.id==='fUseF'){$('#f-auto').checked=true;hint()}if(e.target.id==='fFit'){const u=fUnit(),f=fFte(),fs=Object.values(f).reduce((a,b)=>a+b,0),h=+$('#f-hours').value||0;if(u&&fs){document.querySelectorAll('#f-fte [data-fte]').forEach(i=>{const v=f[i.dataset.fte]||0;if(v)i.value=r2(v*h/(u*fs))});hint()}}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
+$('#frm').addEventListener('input',e=>{if(e.target.id==='f-ms')$('#f-emw').hidden=e.target.checked;if(e.target.id==='f-em'){$('#f-emn').hidden=!e.target.checked;if(e.target.checked){if(!$('#f-emn').value)$('#f-emn').value=($('#f-title').value.trim()||'Task')+' done';$('#f-emn').focus();$('#f-emn').select()}}if(e.target.id==='f-ms')fteBox();if(['f-start','f-end','f-ms','f-eff','f-auto'].includes(e.target.id)||e.target.matches('[data-ph],[data-pt]'))hint();if(e.target.id==='f-hours')fteSum2();if(e.target.id==='f-prog')$('#f-pv').textContent=e.target.value+'%'});
+$('#frm').addEventListener('click',e=>{const tb=e.target.closest('[data-team]');if(tb)tb.setAttribute('aria-pressed',tb.getAttribute('aria-pressed')!=='true');const db=e.target.closest('[data-dept]');if(db){const bs=[...db.parentNode.querySelectorAll('[data-team]')],on=!bs.every(b=>b.getAttribute('aria-pressed')==='true');bs.forEach(b=>b.setAttribute('aria-pressed',on))}if(tb||db){fRead();fteBox()}if(e.target.id==='fAddP'||e.target.dataset.padd){fRead();const pr=fPressed();fPeople.push({name:'',team:e.target.dataset.padd||pr[0]||(S.teams[0]&&S.teams[0].id),hpd:e.target.dataset.padd?HPD:''});fteBox();hint();const L=document.querySelectorAll('#f-fte [data-pn]');if(L.length)L[L.length-1].focus()}if(e.target.dataset.prm!==undefined){fRead();fPeople.splice(+e.target.dataset.prm,1);fteBox();hint()}if(e.target.id==='useH'||e.target.id==='fUseF'){$('#f-auto').checked=true;hint()}if(e.target.id==='fFit'){const u=fUnit(),P=fValid(),fs=P.reduce((a,p)=>a+p.hpd/HPD,0),h=+$('#f-hours').value||0;if(u&&fs){const k=h/(u*fs);document.querySelectorAll('#f-fte [data-ph]').forEach(i=>{const v=+i.value||0;if(v)i.value=r2(v*k)});hint()}}const c=e.target.closest('[data-eff]');if(c){$('#f-eff').value=c.dataset.eff;hint()}});
 $('#f-start').addEventListener('change',()=>{const s=$('#f-start').value,e=$('#f-end').value;if(s&&e&&e<s)$('#f-end').value=s;hint()});
 $('#f-cancel').onclick=()=>$('#dlg').close();
 $('#f-up').onclick=()=>{const id=editing;$('#dlg').close();nudge(id,-1)};
@@ -729,7 +741,7 @@ $('#frm').addEventListener('submit',e=>{
   }
   snap();
   const o=t||{id:'t'+(++S.seq),collapsed:false};
-  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team),color:pickedColor('col','f-cc'),notes:$('#f-notes').value,gate:$('#f-gate').value||'',fte:k?(t&&t.fte||{}):fteV,endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
+  Object.assign(o,{title,res:$('#f-res').value.trim(),parent:$('#f-parent').value||null,deps:[...document.querySelectorAll('#f-deps input:checked')].map(x=>x.value),teams:[...new Set([...document.querySelectorAll('#f-teams [data-team][aria-pressed=true]')].map(x=>x.dataset.team).concat(k||ms?[]:fValid().map(p=>p.team)))],color:pickedColor('col','f-cc'),notes:$('#f-notes').value,gate:$('#f-gate').value||'',fte:{},people:k?(t&&t.people||[]):(ms?[]:fValid()),endMs:$('#f-em').checked&&!(ms&&!k)?($('#f-emn').value.trim()||title+' done'):''});
   if(!k){Object.assign(o,{start:s,end:en,hours:h,progress:ms?($('#f-met').checked?100:0):+$('#f-prog').value,ms,effort:eff,autoH});S.defEff=eff}
   if(!t){S.tasks.push(o);if(o.parent){const p=byId(o.parent);p.collapsed=false}}
   else if(t.parent!==o.parent){S.tasks.splice(S.tasks.indexOf(t),1);S.tasks.push(t)}
@@ -906,9 +918,9 @@ function summary(){
   const fteT=COLS.length&&FR.length?`<div class="tw"><table class="fte"><thead><tr><th>Task</th>${COLS.map(c=>`<th class="${c.dt?'dt':''}" title="${esc(c.sub)}">${esc(c.lab)}${c.sub&&c.k!=='d'?`<small style="display:block;font-weight:400">${esc(c.sub)}</small>`:c.dt?'<small style="display:block;font-weight:400">total</small>':''}</th>`).join('')}<th>Total</th></tr></thead><tbody>${FR.map(({t,dd,ph,lv})=>{
       if(ph){const hs=COLS.map(c=>lv.reduce((a,x)=>a+cellOf(x,c).h,0)),tot=lv.reduce((a,x)=>a+(+x.hours||0),0);return`<tr class="ph"><td style="padding-left:${dd*14}px">${esc(w[t.id])} ${esc(t.title)}</td>${hs.map((h,i)=>`<td class="${COLS[i].dt?'dt':''}">${h?fmtH(r1(h))+' h':''}</td>`).join('')}<td>${fmtH(r1(tot))} h</td></tr>`}
       const cs=COLS.map(c=>cellOf(t,c)),u=unitH(t),tf=u?(+t.hours||0)/u:0;
-      return`<tr><td style="padding-left:${dd*14}px">${esc(w[t.id])} ${esc(t.title)} <small style="color:var(--mut)">${esc(short(t.start))} – ${esc(short(t.end))}</small></td>${cs.map((x,i)=>`<td class="${COLS[i].dt?'dt':''}">${x.h?`<b>${fF(x.f)}</b><small>${fmtH(r1(x.h))} h</small>`:''}</td>`).join('')}<td><b>${fF(tf)}</b><small>${fmtH(+t.hours||0)} h</small></td></tr>`}).join('')}
+      return`<tr><td style="padding-left:${dd*14}px">${esc(w[t.id])} ${esc(t.title)} <small style="color:var(--mut)">${esc(short(t.start))} – ${esc(short(t.end))}</small>${(t.people||[]).length?`<small style="display:block;color:var(--mut)">${t.people.filter(x=>teamOf(x.team)).map(x=>`${esc(x.name||teamOf(x.team).code+' person')} ${fmtH(+x.hpd)} h/day`).join(' · ')}</small>`:''}</td>${cs.map((x,i)=>`<td class="${COLS[i].dt?'dt':''}">${x.h?`<b>${fF(x.f)}</b><small>${fmtH(r1(x.h))} h</small>`:''}</td>`).join('')}<td><b>${fF(tf)}</b><small>${fmtH(+t.hours||0)} h</small></td></tr>`}).join('')}
     <tr class="tot"><td>Total hours</td>${COLS.map((c,i)=>{const h=leavesAll.filter(t=>!t.ms).reduce((a,t)=>a+cellOf(t,c).h,0);return`<td class="${c.dt?'dt':''}">${fmtH(r1(h))} h</td>`}).join('')}<td>${fmtH(r1(leavesAll.filter(t=>!t.ms).reduce((a,t)=>a+(+t.hours||0),0)))} h</td></tr>
-    <tr class="tot"><td>Peak FTE (most at the same time)</td>${COLS.map((c,i)=>`<td class="${c.dt?'dt':''}">${fF(peak[i])}</td>`).join('')}<td>${fF(peak.T)}</td></tr></tbody></table></div><p class="ok" style="margin-top:8px">Each cell shows FTEs (bold) and hours. FTE = people working full time on the task during its dates, at its effective time %. Tasks without FTEs count as 1 FTE, split equally between their teams.</p>`:'<p class="ok">Assign teams and FTEs to tasks to see the resources by department.</p>';
+    <tr class="tot"><td>Peak FTE (most at the same time)</td>${COLS.map((c,i)=>`<td class="${c.dt?'dt':''}">${fF(peak[i])}</td>`).join('')}<td>${fF(peak.T)}</td></tr></tbody></table></div><p class="ok" style="margin-top:8px">Each cell shows FTEs (bold) and hours. 1 FTE = 8 h a day during the task's dates, at its effective time % (a person at 4 h a day is 0.5 FTE). Tasks without people count as 1 FTE, split equally between their teams.</p>`:'<p class="ok">Assign teams and FTEs to tasks to see the resources by department.</p>';
   const mism=leavesAll.filter(t=>fteMismatch(t));
   const at=[];
   if(mism.length)at.push(`<li><span class="bad">${mism.length} task${mism.length>1?'s':''} with FTEs that don't match the hours</span>: ${mism.map(t=>{const m=fteMismatch(t);return`${esc(tn(t))} (FTEs give ${fmtH(m.want)} h, task has ${fmtH(m.h)} h)`}).join(', ')}. Open the task and fix the FTEs or the hours.</li>`);
@@ -932,7 +944,7 @@ function summary(){
   if(K.length){L.push('','KEY DATES');K.forEach(k=>L.push(`- ${short(k.d)}: ${k.name} (${k.kind}${k.line&&k.w&&k.late?`, ${k.late} task${k.late>1?'s':''} end later`:''})`))}
   if(TM.length){L.push('','TEAMS');TM.forEach(r=>L.push(`- ${r.x.dept} ${r.x.name}: ${r.n} task${r.n>1?'s':''}, ${fmtH(r.h)} h, ${short(r.a)} – ${short(r.b)}`))}
   if(QL.length){L.push('','HOURS BY QUARTER');QL.forEach(([q,h])=>L.push(`- ${q}: ${fmtH(h)} h`))}
-  if(COLS.length&&FR.length){L.push('','RESOURCES (FTE) BY TEAM');FR.filter(x=>!x.ph).forEach(({t})=>{const th=teamHrs(t),u=unitH(t),ps=Object.keys(th).map(id=>`${teamOf(id).code} ${fmtH(r2(u?th[id]/u:0))} FTE (${fmtH(r1(th[id]))} h)`);L.push(`- ${w[t.id]} ${t.title}: ${ps.length?ps.join(', '):'no team, '+fmtH(+t.hours||0)+' h'}`)});
+  if(COLS.length&&FR.length){L.push('','RESOURCES (FTE) BY TEAM');FR.filter(x=>!x.ph).forEach(({t})=>{const th=teamHrs(t),u=unitH(t),ps=Object.keys(th).map(id=>`${teamOf(id).code} ${fmtH(r2(u?th[id]/u:0))} FTE (${fmtH(r1(th[id]))} h)`);const pp=(t.people||[]).filter(x=>teamOf(x.team)).map(x=>`${x.name||teamOf(x.team).code+' person'} ${fmtH(+x.hpd)} h/day`);L.push(`- ${w[t.id]} ${t.title}: ${ps.length?ps.join(', '):'no team, '+fmtH(+t.hours||0)+' h'}${pp.length?' — '+pp.join(', '):''}`)});
     COLS.forEach((c,i)=>{if(c.k==='t')L.push(`- Total ${c.x.dept} ${c.x.name}: ${fmtH(r1(leavesAll.filter(t=>!t.ms).reduce((a,t)=>a+cellOf(t,c).h,0)))} h, peak ${fF(peak[i])||0} FTE`)})}
   L.push('','NEEDS ATTENTION');if(at.length)at.forEach(a=>L.push('- '+strip(a)));else L.push('- Nothing to flag.');
   sumText=L.join('\n');
@@ -1024,7 +1036,7 @@ function normPlan(d){if(!d||!Array.isArray(d.tasks))throw 0;let S;
     const ok=d.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(t.start)&&/^\d{4}-\d\d-\d\d$/.test(t.end));
     if(!ok)throw 0;
     S={name:String(d.name||'Imported plan'),years:(Array.isArray(d.years)?[...new Set(d.years.map(Number).filter(y=>y>=MINY&&y<=MAXY))].sort():[]).concat(Array.isArray(d.years)&&d.years.some(y=>y>=MINY&&y<=MAXY)?[]:[MINY]),satAdded:true,zoom:d.zoom in ZOOM?d.zoom:'year',auto:d.auto!==false,sample:false,seq:+d.seq||d.tasks.length+1,at:Date.now(),
-      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH,gate:String(t.gate||''),fte:t.fte&&typeof t.fte==='object'?Object.fromEntries(Object.entries(t.fte).map(([k,v])=>[String(k),+v]).filter(([k,v])=>v>0&&v<1000)):{}}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
+      tasks:d.tasks.map(t=>({id:t.id,parent:t.parent||null,title:t.title,res:String(t.res||''),hours:+t.hours||0,start:t.start,end:t.end<t.start?t.start:t.end,progress:Math.max(0,Math.min(100,+t.progress||0)),deps:Array.isArray(t.deps)?t.deps.map(String):[],color:isHex(t.color)?t.color:COLORS[0],ms:!!t.ms,notes:String(t.notes||''),collapsed:!!t.collapsed,endMs:String(t.endMs||''),teams:Array.isArray(t.teams)?t.teams.map(String):[],effort:Math.min(100,Math.max(1,+t.effort||100)),autoH:!!t.autoH,gate:String(t.gate||''),people:Array.isArray(t.people)?t.people.filter(p=>p&&+p.hpd>0).map(p=>({name:String(p.name||'').slice(0,60),team:String(p.team||''),hpd:Math.min(24,+p.hpd)})):[],fte:t.fte&&typeof t.fte==='object'?Object.fromEntries(Object.entries(t.fte).map(([k,v])=>[String(k),+v]).filter(([k,v])=>v>0&&v<1000)):{}}))};S.defEff=Math.min(100,Math.max(1,+d.defEff||100));
     S.teams=Array.isArray(d.teams)&&d.teams.length?d.teams.filter(x=>x&&x.id).map(x=>({id:String(x.id),dept:String(x.dept||'Other'),name:String(x.name||x.id),code:String(x.code||x.name||x.id).slice(0,4).toUpperCase(),color:/^#[0-9a-f]{6}$/i.test(x.color)?x.color:'#5c677d'})):defTeams();
     S.lines=Array.isArray(d.lines)?d.lines.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.d)).map(x=>({id:String(x.id||newId()),d:x.d,name:String(x.name||'Deadline'),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#c92a2a',w:x.w!==false})):[];
     S.holidays=Array.isArray(d.holidays)?d.holidays.filter(h=>h&&/^\d{4}-\d\d-\d\d$/.test(h.d)).map(h=>({d:h.d,name:String(h.name||'')})):[];
